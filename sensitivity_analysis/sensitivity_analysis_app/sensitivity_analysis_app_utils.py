@@ -10,6 +10,7 @@ import json
 import os
 import pickle
 import sys
+import time
 import torch
 
 import matplotlib as mpl
@@ -48,6 +49,26 @@ def generate_data_for_sensitivity_analysis(
         Derivatives with respect to glint points are computed N x M times,
         where N x M is the size of the grid of points towards which the
         simulated users direct their gaze.
+
+        NOTE ON GPU USAGE:
+        The Jacobian generation phase is intentionally run on CPU regardless of
+        the ``device`` parameter. This is because:
+
+        1. Each sample creates a unique autograd computation graph (different
+           scenes have different numbers of visible glints/pupils due to
+           occlusion), so graphs cannot be batched across samples.
+
+        2. The individual tensors are tiny (e.g. 2×5 per-glint Jacobian, ~20×20
+           Hessians), far too small for GPU parallelism to overcome kernel-
+           launch overhead.
+
+        3. There is no mechanism to ``.to(device)`` an entire SceneModel tree
+           without breaking the autograd graph, so switching mid-computation
+           causes implicit CPU↔GPU transfers that make things even slower.
+
+        The ``device`` parameter is accepted for forward-compatibility; a future
+        batched architecture that pads variable-size features to a fixed max and
+        vectorises the forward model across N scenes could benefit from GPU.
 
         Args:
             scene_sampler (SceneSampler): sampler for eye-tracking scenes.
@@ -92,16 +113,16 @@ def generate_data_for_sensitivity_analysis(
         fov_deg = scene_sampler.scene.device.display_fov / 2
         calib_list_deg = \
             [
-                torch.tensor((h.item(), v.item()))
-                for h in torch.linspace(-fov_deg[0], fov_deg[0], calib_grid[0])
-                for v in torch.linspace(-fov_deg[1], fov_deg[1], calib_grid[1])
+                torch.tensor((h.item(), v.item()), device=numeric.get_device())
+                for h in torch.linspace(-fov_deg[0], fov_deg[0], calib_grid[0], device=numeric.get_device())
+                for v in torch.linspace(-fov_deg[1], fov_deg[1], calib_grid[1], device=numeric.get_device())
             ]
 
         pose_list_deg = \
             [
-                torch.tensor((h.item(), v.item()))
-                for h in torch.linspace(-fov_deg[0], fov_deg[0], pose_grid[0])
-                for v in torch.linspace(-fov_deg[1], fov_deg[1], pose_grid[1])
+                torch.tensor((h.item(), v.item()), device=numeric.get_device())
+                for h in torch.linspace(-fov_deg[0], fov_deg[0], pose_grid[0], device=numeric.get_device())
+                for v in torch.linspace(-fov_deg[1], fov_deg[1], pose_grid[1], device=numeric.get_device())
             ]
 
         d_shape_d_data = []
@@ -109,6 +130,17 @@ def generate_data_for_sensitivity_analysis(
         # This is somewhat special, specific to the computation of the
         # covariance of the pupil center.
         d_pupil_center_d_pose_and_dist = []
+
+        # ---------- PROFILING: timing accumulators ----------
+        _prof_total_start = time.perf_counter()
+        _prof_scene_gen_time = 0.0   # time in scene_sampler.generate_samples() iterator
+        _prof_shape_cov_time = 0.0   # time computing shape covariance Jacobians
+        _prof_pose_cov_time = 0.0    # time computing pose covariance Jacobians
+        _prof_pupil_jac_time = 0.0   # time computing pupil-center autograd Jacobian
+        _prof_rotate_time = 0.0      # time in rotate_eye / unrotate_eye
+        _prof_sample_count = 0
+        _prof_pose_count = 0
+        # ---------------------------------------------------
 
         # We need to know the breakdown in the components of the derivative,
         # i.e., which indices refer to leds, camera extrinsics, camera
@@ -138,7 +170,11 @@ def generate_data_for_sensitivity_analysis(
         d_pose_d_data_indices = []
         counter = 0
         device = device if device is not None else torch.device(CPU_DEVICE_NAME)
-        for scene_idx, et_scene in enumerate(scene_sampler.generate_samples()):
+        _prof_scene_iter = scene_sampler.generate_samples()
+        _prof_iter_start = time.perf_counter()
+        for scene_idx, et_scene in enumerate(_prof_scene_iter):
+            _prof_scene_gen_time += time.perf_counter() - _prof_iter_start
+            _prof_sample_count += 1
             derivative_data = DataWrapper(et_scene)
 
             d_shape_d_data_scene = []
@@ -158,9 +194,11 @@ def generate_data_for_sensitivity_analysis(
                 # lifting parameters. We care only about the shape components.
                 # But we care about all the data: leds, camera extrinsics,
                 # camera intrinsics, glints, pupil points, and limbus points.
+                _prof_t0 = time.perf_counter()
                 d_optim_d_data = shape_cov_calc.compute_d_optim_d_data()
                 d_optim_d_data_indices = \
                     shape_cov_calc.compute_d_optim_d_data_indices()
+                _prof_shape_cov_time += time.perf_counter() - _prof_t0
 
                 d_shape_d_data_scene = \
                     d_shape_d_data_scene + \
@@ -173,13 +211,17 @@ def generate_data_for_sensitivity_analysis(
                 d_pose_d_data_subsystem_indices = []
                 d_pupil_center_d_pose_and_dist_subsystem = []
                 for pose_deg in pose_list_deg:
+                    _prof_t0 = time.perf_counter()
                     derivative_data.rotate_eye(pose_deg)
+                    _prof_rotate_time += time.perf_counter() - _prof_t0
 
+                    _prof_t0 = time.perf_counter()
                     pose_cov_calc = EyePoseCovariance(derivative_data)
 
                     d_optim_d_data = pose_cov_calc.compute_d_optim_d_data()
                     d_optim_d_data_indices = \
                         pose_cov_calc.compute_d_optim_d_data_indices()
+                    _prof_pose_cov_time += time.perf_counter() - _prof_t0
 
                     d_pose_d_data_subsystem = \
                         d_pose_d_data_subsystem + \
@@ -207,6 +249,7 @@ def generate_data_for_sensitivity_analysis(
                     # TODO: n and derivative_data.eye_pose_parameters.angles_deg should be on GPU if device is GPU.
                     # However, because they are both derived from the scene, which is on CPU, we likely need to move the entire scene to GPU
                     # to make sure we don't break the computation graph
+                    _prof_t0 = time.perf_counter()
                     eye = derivative_data.eye
                     n = eye.get_gaze_direction_inParent()
                     d_n_d_angles = \
@@ -218,14 +261,18 @@ def generate_data_for_sensitivity_analysis(
                     dist = eye.distance_from_rotation_center_to_pupil_plane
                     d_pupil_d_pose_and_dist_ = \
                         torch.hstack(
-                            (d_n_d_angles * dist, torch.eye(3), n.view(3, 1))
+                            (d_n_d_angles * dist, torch.eye(3, device=numeric.get_device()), n.view(3, 1))
                         )
+                    _prof_pupil_jac_time += time.perf_counter() - _prof_t0
+                    _prof_pose_count += 1
 
                     d_pupil_center_d_pose_and_dist_subsystem = \
                         d_pupil_center_d_pose_and_dist_subsystem + \
                         [d_pupil_d_pose_and_dist_, ]
 
+                    _prof_t0 = time.perf_counter()
                     derivative_data.unrotate_eye(pose_deg)
+                    _prof_rotate_time += time.perf_counter() - _prof_t0
 
                     yield counter
                     counter += 1
@@ -250,6 +297,26 @@ def generate_data_for_sensitivity_analysis(
             d_pupil_center_d_pose_and_dist = \
                 d_pupil_center_d_pose_and_dist + \
                 [d_pupil_center_d_pose_and_dist_scene, ]
+
+            _prof_iter_start = time.perf_counter()  # restart timer for next generate_samples() iteration
+
+        # ---------- PROFILING: print summary ----------
+        _prof_total_elapsed = time.perf_counter() - _prof_total_start
+        print(f"\n{'='*60}", flush=True)
+        print(f"PROFILING SUMMARY  (device={device})", flush=True)
+        print(f"{'='*60}", flush=True)
+        print(f"  Total wall time           : {_prof_total_elapsed:10.2f} s", flush=True)
+        print(f"  Scene generation (iter)    : {_prof_scene_gen_time:10.2f} s  ({100*_prof_scene_gen_time/_prof_total_elapsed:.1f}%)", flush=True)
+        print(f"  Shape covariance Jacobians : {_prof_shape_cov_time:10.2f} s  ({100*_prof_shape_cov_time/_prof_total_elapsed:.1f}%)", flush=True)
+        print(f"  Pose covariance Jacobians  : {_prof_pose_cov_time:10.2f} s  ({100*_prof_pose_cov_time/_prof_total_elapsed:.1f}%)", flush=True)
+        print(f"  Pupil-center autograd Jac  : {_prof_pupil_jac_time:10.2f} s  ({100*_prof_pupil_jac_time/_prof_total_elapsed:.1f}%)", flush=True)
+        print(f"  Rotate / unrotate eye      : {_prof_rotate_time:10.2f} s  ({100*_prof_rotate_time/_prof_total_elapsed:.1f}%)", flush=True)
+        _prof_accounted = _prof_scene_gen_time + _prof_shape_cov_time + _prof_pose_cov_time + _prof_pupil_jac_time + _prof_rotate_time
+        print(f"  Other (overhead / yield)   : {_prof_total_elapsed - _prof_accounted:10.2f} s  ({100*(_prof_total_elapsed - _prof_accounted)/_prof_total_elapsed:.1f}%)", flush=True)
+        print(f"  Samples processed          : {_prof_sample_count}", flush=True)
+        print(f"  Pose directions processed  : {_prof_pose_count}", flush=True)
+        print(f"{'='*60}\n", flush=True)
+        # --------------------------------------------------
 
         return \
             d_shape_d_data, \
@@ -280,19 +347,36 @@ class SensitivityAnalysisAppUtils():
         self.data_dictionary = data_dictionary
 
     def generate_data(self, input_file_name, num_samples=None):
+        # -------------------------------------------------------------------
+        # Jacobian generation ALWAYS runs on CPU.  See the docstring of
+        # generate_data_for_sensitivity_analysis() for the rationale.
+        # We temporarily switch numeric to CPU, generate the Jacobians, then
+        # restore the original device setting.
+        # -------------------------------------------------------------------
+        original_device_str = str(numeric.get_device())
+        if original_device_str != "cpu":
+            print(f"[INFO] Switching to CPU for Jacobian generation "
+                  f"(original device: {original_device_str})", flush=True)
+            numeric.set_device("cpu")
+
+        _t0 = time.perf_counter()
         scene_sampler = \
             SceneSampler(
                 num_samples=num_samples,
                 parameter_file_name=input_file_name,
                 requires_grad=True
             )
+        _t1 = time.perf_counter()
+        print(f"[PROFILE] SceneSampler created in {_t1 - _t0:.2f} s  (on CPU)", flush=True)
 
         # The generation of data for sensitivity analysis yields the sample
         # number that has been processed, and after all samples are processed
         # it emits a "StopIteration" signal containing the result. Because of
         # the yielding, the output of the method is a generator, that is best
         # used inside a loop.
-        generator = generate_data_for_sensitivity_analysis(scene_sampler=scene_sampler, device=self.device)
+        generator = generate_data_for_sensitivity_analysis(
+            scene_sampler=scene_sampler, device=torch.device("cpu")
+        )
         while True:
             try:
                 # This can be used by a higher-level function, e.g., a GUI, to
@@ -310,6 +394,11 @@ class SensitivityAnalysisAppUtils():
                     pupil_center_derivatives = data_container.value
                 break
 
+        # Restore the original device now that Jacobians are done.
+        if original_device_str != "cpu":
+            numeric.set_device(original_device_str)
+            print(f"[INFO] Restored device to {original_device_str}", flush=True)
+
         self.data_dictionary = \
             {
                 "shape derivatives": shape_derivatives,
@@ -318,6 +407,57 @@ class SensitivityAnalysisAppUtils():
                 "pose indices": pose_indices,
                 "pupil center derivatives": pupil_center_derivatives
             }
+
+    @staticmethod
+    def _move_tensor_tree_to_device(obj, target_device):
+        """Recursively move all tensors in a nested list/dict to target_device.
+
+        Non-tensor leaves (e.g. int indices) are left unchanged.
+        """
+        if isinstance(obj, torch.Tensor):
+            return obj.to(target_device)
+        elif isinstance(obj, list):
+            return [
+                SensitivityAnalysisAppUtils._move_tensor_tree_to_device(
+                    item, target_device
+                )
+                for item in obj
+            ]
+        elif isinstance(obj, dict):
+            return {
+                k: SensitivityAnalysisAppUtils._move_tensor_tree_to_device(
+                    v, target_device
+                )
+                for k, v in obj.items()
+            }
+        else:
+            return obj
+
+    def move_data_to_device(self, target_device=None):
+        """Move precomputed Jacobians in ``self.data_dictionary`` to a device.
+
+        This is useful when Jacobians are generated on CPU (the fast path) but
+        downstream covariance computation should run on GPU.
+
+        Args:
+            target_device (str or torch.device, optional): device to move data
+                to.  If None, uses ``self.device``.
+        """
+        if self.data_dictionary is None:
+            return
+
+        if target_device is None:
+            target_device = self.device
+        if isinstance(target_device, str):
+            target_device = torch.device(target_device)
+
+        _t0 = time.perf_counter()
+        self.data_dictionary = self._move_tensor_tree_to_device(
+            self.data_dictionary, target_device
+        )
+        _t1 = time.perf_counter()
+        print(f"[PROFILE] Moved derivatives to {target_device} in "
+              f"{_t1 - _t0:.2f} s", flush=True)
 
     def save_data(self, output_dir_name):
         results_path = os.path.join(output_dir_name, "derivatives")
@@ -360,7 +500,7 @@ class SensitivityAnalysisAppUtils():
         self.std_names = std_names
         self.std_dict = std_dict
         stds = [self.std_dict[name] for name in self.std_names]
-        self.stds = torch.tensor(stds, requires_grad=True)
+        self.stds = torch.tensor(stds, requires_grad=True, device=numeric.get_device())
 
         # LED standard deviations are the first three components.
         self.led_stds = self.stds[:3]
@@ -654,7 +794,7 @@ class SensitivityAnalysisAppUtils():
             std_i = error_std[i].clone().detach()
 
             x_i = x[i]
-            y_i0 = torch.zeros(len(x_i))
+            y_i0 = torch.zeros(len(x_i), device=numeric.get_device())
 
             # Iterate over LED, cam extr., cam intr., and image feature
             # contribs. stds coefficients are:
@@ -665,10 +805,10 @@ class SensitivityAnalysisAppUtils():
             ax = axs[i]
             hi = []
             for j in range(len(start)):
-                base_rgb = torch.tensor(mpl.colors.to_rgb(c[j]))
+                base_rgb = torch.tensor(mpl.colors.to_rgb(c[j]), device=numeric.get_device())
                 dark_factor = 0.3
                 darker_rgb = dark_factor * base_rgb
-                lighter_rgb = (1 - dark_factor) * torch.ones(3) + darker_rgb
+                lighter_rgb = (1 - dark_factor) * torch.ones(3, device=numeric.get_device()) + darker_rgb
                 middle_rgb = 0.5 * (darker_rgb + lighter_rgb)
                 # Stretch for contrast.
                 max_rgb = middle_rgb.max()
@@ -685,7 +825,7 @@ class SensitivityAnalysisAppUtils():
                         y_ij,
                         width,
                         bottom=y_i0,
-                        color=final_rgb.numpy(),
+                        color=final_rgb.cpu().numpy(),
                         label=label[j]
                     )[0]
                 )
@@ -814,10 +954,10 @@ class SensitivityAnalysisAppUtils():
             axs[2].axis("off")
 
             # Create colors.
-            base_rgb = torch.tensor(mpl.colors.to_rgb(c[k]))
+            base_rgb = torch.tensor(mpl.colors.to_rgb(c[k]), device=numeric.get_device())
             dark_factor = 0.3
             darker_rgb = dark_factor * base_rgb
-            lighter_rgb = (1 - dark_factor) * torch.ones(3) + darker_rgb
+            lighter_rgb = (1 - dark_factor) * torch.ones(3, device=numeric.get_device()) + darker_rgb
 
             # "i" iterates over gaze and position.
             for i in range(len(error_std)):
@@ -825,7 +965,7 @@ class SensitivityAnalysisAppUtils():
                 normalizer_ki = \
                     std_i[:, start[k]:stop[k]].sum(dim=1, keepdim=True)
                 x_i = x[i]
-                y_i0 = torch.zeros(len(x_i))
+                y_i0 = torch.zeros(len(x_i), device=numeric.get_device())
 
                 # Iterate over LED, cam extr., cam intr., and image feature
                 # contribs. stds coefficients are:
@@ -842,7 +982,7 @@ class SensitivityAnalysisAppUtils():
                 # intr. have components "px", "py", "fx", "fy", "cx", "cy",
                 # "k0", "k1", and "k2".
                 num_components = stop[k] - start[k]
-                jj = torch.linspace(0, 1, num_components)
+                jj = torch.linspace(0, 1, num_components, device=numeric.get_device())
 
                 do_switch = False
                 if num_components > color_switch[k]:
@@ -850,9 +990,9 @@ class SensitivityAnalysisAppUtils():
                     other_jj = \
                         torch.hstack(
                             (
-                                torch.linspace(0, 1, color_switch[k]),
+                                torch.linspace(0, 1, color_switch[k], device=numeric.get_device()),
                                 torch.linspace(
-                                    0, 1, num_components - color_switch[k])
+                                    0, 1, num_components - color_switch[k], device=numeric.get_device())
                             )
                         )
 
@@ -888,7 +1028,7 @@ class SensitivityAnalysisAppUtils():
                             y_ij,
                             width,
                             bottom=y_i0,
-                            color=current_rgb.numpy(),
+                            color=current_rgb.cpu().numpy(),
                             label=label_k[j - start[k]]
                         )[0]
                     )

@@ -50,7 +50,7 @@ class Direction(core.Node):
             requires_grad=requires_grad
         )
 
-        self.components = torch.tensor((0.0, 0.0, 1.0))
+        self.components = torch.tensor((0.0, 0.0, 1.0), device=core.numeric.get_device())
         self.scale = scale
 
     def get_kwargs(self):
@@ -86,7 +86,7 @@ class Direction(core.Node):
         scale = torch.linalg.norm(components_inParent)
         transform_matrix_toParent_fromSelf = \
             core.rotation_matrix_from_u_to_v(
-                torch.tensor([0.0, 0.0, 1.0]),
+                torch.tensor([0.0, 0.0, 1.0], device=components_inParent.device),
                 components_inParent
             )
 

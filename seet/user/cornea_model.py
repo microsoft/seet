@@ -75,17 +75,19 @@ class CorneaModel(primitives.Ellipsoid):
         radius = \
             torch.tensor(
                 cornea_parameters["radius of curvature"],
-                requires_grad=requires_grad
+                requires_grad=requires_grad,
+                device=core.numeric.get_device()
             )
         radii_factors = \
             torch.tensor(
                 cornea_parameters["radii factors"],
-                requires_grad=requires_grad
+                requires_grad=requires_grad,
+                device=core.numeric.get_device()
             )
         shape_parameters = radius * radii_factors
 
         eta = cornea_parameters.get("refractive index", core.TETA.item())
-        self.refractive_index = torch.tensor(eta, requires_grad=requires_grad)
+        self.refractive_index = torch.tensor(eta, requires_grad=requires_grad, device=core.numeric.get_device())
 
         # Name the eye model.
         if "name" in cornea_parameters.keys():

@@ -74,7 +74,7 @@ class Ray(core.Node):
         """
         scale = torch.linalg.norm(dir_inParent)
         normalized_dir_inParent = dir_inParent / scale
-        z_axis = torch.tensor([0.0, 0, 1])
+        z_axis = torch.tensor([0.0, 0, 1], device=dir_inParent.device)
         R = \
             core.rotation_matrix_from_u_to_v(
                 z_axis, normalized_dir_inParent
@@ -175,7 +175,7 @@ class Ray(core.Node):
         o2 = b_origin_inOther.view((3, 1))
         v2 = b_dir_inOther.view((3, 1))
         v2Tv2 = (v2.T @ v2).view((1, 1))
-        top = torch.hstack((2 * torch.eye(3), -v1, -v2))
+        top = torch.hstack((2 * torch.eye(3, device=o1.device), -v1, -v2))
         mid = torch.hstack((v1.T, -v1Tv1, core.T0.view((1, 1))))
         bot = torch.hstack((v2.T, core.T0.view((1, 1)), -v2Tv2))
         A = torch.vstack((top, mid, bot))
@@ -266,7 +266,7 @@ class Ray(core.Node):
             torch.Tensor: (3,) tensor corresponding to the coordinates of the
             output in the ray's coordinate system.
         """
-        return torch.tensor([0.0, 0.0, 1.0]) * point_inRay
+        return torch.tensor([0.0, 0.0, 1.0], device=point_inRay.device) * point_inRay
 
     def project_to_ray_inOther(self, point_inOther, other):
         """project_to_ray_inOther.

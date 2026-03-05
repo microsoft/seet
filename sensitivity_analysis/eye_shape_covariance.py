@@ -10,6 +10,7 @@ import sensitivity_analysis.derivative_calculators as derivative_calc
 import sensitivity_analysis.eye_pose_covariance as eye_pose_covariance
 import sensitivity_analysis.sensitivity_analysis_configs as \
     sensitivity_analysis_configs
+from seet.core import numeric
 import os
 import torch
 
@@ -116,9 +117,10 @@ class EyeShapeCovariance(eye_pose_covariance.EyePoseCovariance):
         self.H1_11 = 0
         self.H1_21 = \
             torch.empty(
-                0, self.derivative_calculator_eye_shape.get_num_parameters()
+                0, self.derivative_calculator_eye_shape.get_num_parameters(),
+                device=numeric.get_device()
             )
-        self.H1_22 = torch.empty(0, 0)
+        self.H1_22 = torch.empty(0, 0, device=numeric.get_device())
 
         # These member variables accumulate values of the cross derivative over
         # multiple gaze directions. The first index, always 1, indicates
@@ -131,9 +133,9 @@ class EyeShapeCovariance(eye_pose_covariance.EyePoseCovariance):
             self.derivative_calculator_camera_intrinsics.get_num_parameters()
 
         self.D1_11 = 0
-        self.D1_12 = torch.empty(num_rows, 0)
-        self.D1_1 = torch.empty(0, num_cols)
-        self.D1_2 = torch.empty(0, 0)
+        self.D1_12 = torch.empty(num_rows, 0, device=numeric.get_device())
+        self.D1_1 = torch.empty(0, num_cols, device=numeric.get_device())
+        self.D1_2 = torch.empty(0, 0, device=numeric.get_device())
 
         # List with the number of columns added to the partial derivative of
         # the optimization parameters with respect to the data for each new
@@ -523,8 +525,8 @@ class EyeShapeCovariance(eye_pose_covariance.EyePoseCovariance):
         self.H1_22 = \
             torch.vstack(
                 (
-                    torch.hstack((self.H1_22, torch.zeros(N1, N2))),
-                    torch.hstack((torch.zeros(N2, N1), H2_22))
+                    torch.hstack((self.H1_22, torch.zeros(N1, N2, device=numeric.get_device()))),
+                    torch.hstack((torch.zeros(N2, N1, device=numeric.get_device()), H2_22))
                 )
             )
 
@@ -597,8 +599,8 @@ class EyeShapeCovariance(eye_pose_covariance.EyePoseCovariance):
         self.D1_2 = \
             torch.vstack(
                 (
-                    torch.hstack((self.D1_2, torch.zeros(M1, N2))),
-                    torch.hstack((torch.zeros(M2, N1), D2_2))
+                    torch.hstack((self.D1_2, torch.zeros(M1, N2, device=numeric.get_device()))),
+                    torch.hstack((torch.zeros(M2, N1, device=numeric.get_device()), D2_2))
                 )
             )
 
@@ -736,7 +738,7 @@ class EyeShapeCovariance(eye_pose_covariance.EyePoseCovariance):
         else:
             num_eye_shape_params = \
                 self.derivative_calculator_eye_shape.get_num_parameters()
-            d2_F_d_w1_d_z7 = torch.empty(num_eye_shape_params, 0)
+            d2_F_d_w1_d_z7 = torch.empty(num_eye_shape_params, 0, device=numeric.get_device())
 
         # We return result in blocks so that the cross derivative can be
         # accumulated over multiple frames.

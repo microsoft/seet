@@ -11,6 +11,7 @@ from sensitivity_analysis import \
 from sensitivity_analysis.sensitivity_analysis_utils import \
     build_single_cov_matrix, \
     stack_covariances
+from seet.core import numeric
 import os
 import torch
 
@@ -37,13 +38,13 @@ class CameraCovarianceCalculator(
         cov = input_dict.get("cov")
         if cov is None:
             first_param_dict = input_dict[key]
-            std = torch.tensor(first_param_dict["std"])
-            cor = torch.tensor(first_param_dict["cor"])
+            std = torch.tensor(first_param_dict["std"], device=numeric.get_device())
+            cor = torch.tensor(first_param_dict["cor"], device=numeric.get_device())
             first_cov = build_single_cov_matrix(std, cor)
 
             second_param_dict = input_dict[key_]
-            std = torch.tensor(second_param_dict["std"])
-            cor = torch.tensor(second_param_dict["cor"])
+            std = torch.tensor(second_param_dict["std"], device=numeric.get_device())
+            cor = torch.tensor(second_param_dict["cor"], device=numeric.get_device())
             second_cov = build_single_cov_matrix(std, cor)
 
             cov = stack_covariances(first_cov, second_cov)

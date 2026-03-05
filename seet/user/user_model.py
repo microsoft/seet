@@ -140,7 +140,8 @@ class UserModel(core.Node):
                 gaze_angles_deg = \
                     torch.tensor(
                         eye_dict["nominal gaze angles"],
-                        requires_grad=local_requires_grad
+                        requires_grad=local_requires_grad,
+                        device=core.numeric.get_device()
                     )
 
                 # Then rotate to nominal gaze. Parent is the rotation center.
@@ -154,7 +155,8 @@ class UserModel(core.Node):
                 desired_cornea_apex_inUser = \
                     torch.tensor(
                         eye_dict["extrinsics"],
-                        requires_grad=local_requires_grad
+                        requires_grad=local_requires_grad,
+                        device=core.numeric.get_device()
                     )
                 translation_fromParent_toParent = \
                     desired_cornea_apex_inUser - current_cornea_apex_inUser
@@ -335,7 +337,7 @@ class UserModel(core.Node):
                 self.eyes[i].pupil.get_transform_toOther_fromSelf(self)
             pupils_inUser = \
                 pupils_inUser + \
-                [transform_toUser_fromPupil.transform(torch.zeros(3)), ]
+                [transform_toUser_fromPupil.transform(torch.zeros(3, device=core.numeric.get_device())), ]
 
         return torch.linalg.norm(pupils_inUser[0] - pupils_inUser[1])
 

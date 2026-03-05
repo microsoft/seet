@@ -47,10 +47,10 @@ class EllipseFitting():
             iter(std)  # type: ignore
             self.var = std**2  # type: ignore
         except TypeError:
-            self.var = torch.ones(len(points_inParent2DPlane))
+            self.var = torch.ones(len(points_inParent2DPlane), device=core.numeric.get_device())
 
         # Initial ellipse. The initial center is the centroid of the points.
-        center_inParent2DPlane = torch.zeros(2, requires_grad=True)
+        center_inParent2DPlane = torch.zeros(2, requires_grad=True, device=core.numeric.get_device())
         for single_point_inParent2DPlane in self.points_inParent2DPlane:
             center_inParent2DPlane = \
                 center_inParent2DPlane + single_point_inParent2DPlane
@@ -63,7 +63,7 @@ class EllipseFitting():
 
         # To initialize the axes and angle we could do SVD, but we use
         # something simpler.
-        distance_to_center = torch.tensor(0.0)
+        distance_to_center = torch.tensor(0.0, device=core.numeric.get_device())
         for single_point_inParent2DPlane in self.points_inParent2DPlane:
             distance_to_center = \
                 distance_to_center + \
@@ -74,21 +74,21 @@ class EllipseFitting():
             distance_to_center / len(self.points_inParent2DPlane)
 
         # Initial value.
-        self.angle_deg = torch.tensor(0.0, requires_grad=True)
+        self.angle_deg = torch.tensor(0.0, requires_grad=True, device=core.numeric.get_device())
 
         # Initial values.
         self.x_radius = distance_to_center.clone().detach()
         self.y_radius = distance_to_center.clone().detach()
 
         # Random cost value.
-        self.cost = torch.tensor(0.0, requires_grad=True)
+        self.cost = torch.tensor(0.0, requires_grad=True, device=core.numeric.get_device())
 
         # Random derivative values.
-        self.d_cost_d_center = torch.zeros(2, requires_grad=True)
-        self.d_cost_d_angle = torch.tensor(0.0, requires_grad=True)
-        self.d_cost_d_x_radius = torch.tensor(0.0, requires_grad=True)
-        self.d_cost_d_y_radius = torch.tensor(0.0, requires_grad=True)
-        self.d_cost_d_parameter = torch.zeros(5, requires_grad=True)
+        self.d_cost_d_center = torch.zeros(2, requires_grad=True, device=core.numeric.get_device())
+        self.d_cost_d_angle = torch.tensor(0.0, requires_grad=True, device=core.numeric.get_device())
+        self.d_cost_d_x_radius = torch.tensor(0.0, requires_grad=True, device=core.numeric.get_device())
+        self.d_cost_d_y_radius = torch.tensor(0.0, requires_grad=True, device=core.numeric.get_device())
+        self.d_cost_d_parameter = torch.zeros(5, requires_grad=True, device=core.numeric.get_device())
 
         self._require_grad()
 
@@ -121,19 +121,23 @@ class EllipseFitting():
             torch.tensor(
                 parameter[:2],
                 dtype=self.center_inParent2DPlane.dtype,
-                requires_grad=True
+                requires_grad=True,
+                device=core.numeric.get_device()
             )
         self.angle_deg = \
             torch.tensor(
-                parameter[2], dtype=self.angle_deg.dtype, requires_grad=True
+                parameter[2], dtype=self.angle_deg.dtype, requires_grad=True,
+                device=core.numeric.get_device()
             )
         self.x_radius = \
             torch.tensor(
-                parameter[3], dtype=self.x_radius.dtype, requires_grad=True
+                parameter[3], dtype=self.x_radius.dtype, requires_grad=True,
+                device=core.numeric.get_device()
             )
         self.y_radius = \
             torch.tensor(
-                parameter[4], dtype=self.y_radius.dtype, requires_grad=True
+                parameter[4], dtype=self.y_radius.dtype, requires_grad=True,
+                device=core.numeric.get_device()
             )
 
         # Ensure both radii are non-negative to remove ambiguity
@@ -170,7 +174,7 @@ class EllipseFitting():
                 )
             )
 
-        return torch_parameter.clone().detach().numpy()
+        return torch_parameter.clone().detach().cpu().numpy()
 
     def initialize(self, method="algebraic"):
         """initialize.
@@ -208,7 +212,7 @@ class EllipseFitting():
             cov = torch.cov(self.points_inParent2DPlane.T)
             eigenvalues, eigenvectors = torch.linalg.eigh(cov)
             x_radius, y_radius = \
-                torch.sqrt(eigenvalues) * torch.sqrt(torch.tensor(2.0))
+                torch.sqrt(eigenvalues) * torch.sqrt(torch.tensor(2.0, device=eigenvalues.device))
             angle_rad = torch.atan2(eigenvectors[0, 1], eigenvectors[0, 0])
 
         self.center_inParent2DPlane = center_inParent2DPlane.clone().detach()
@@ -228,7 +232,7 @@ class EllipseFitting():
         """
 
         # Setup linear system.
-        A = torch.zeros((0, 9))
+        A = torch.zeros((0, 9), device=core.numeric.get_device())
         for datum in self.points_inParent2DPlane:
             h_datum = core.homogenize(datum)
             A = torch.vstack((A, torch.outer(h_datum, h_datum).view(1, 9)))
@@ -239,8 +243,8 @@ class EllipseFitting():
         C = C + C.T
 
         # Get center.
-        infinity_x = torch.tensor([1.0, 0.0, 0.0])
-        infinity_y = torch.tensor([0.0, 1.0, 0.0])
+        infinity_x = torch.tensor([1.0, 0.0, 0.0], device=C.device)
+        infinity_y = torch.tensor([0.0, 1.0, 0.0], device=C.device)
         homogeneous_center = torch.cross(C @ infinity_x, C @ infinity_y)
         center = core.dehomogenize(homogeneous_center)
 
@@ -248,8 +252,8 @@ class EllipseFitting():
         translation = \
             torch.vstack(
                 (
-                    torch.hstack((torch.eye(2), center.view((2, 1)))),
-                    torch.tensor([0.0, 0.0, 1.0]).view((1, 3))
+                    torch.hstack((torch.eye(2, device=center.device), center.view((2, 1)))),
+                    torch.tensor([0.0, 0.0, 1.0], device=center.device).view((1, 3))
                 )
             )
         C_ = translation.T @ C @ translation
@@ -325,14 +329,14 @@ class EllipseFitting():
 
         T_toEllipse_fromPlane = \
             ellipse.get_transform_toParent_fromSelf().create_inverse()
-        cost = torch.tensor(0.0, requires_grad=True)
+        cost = torch.tensor(0.0, requires_grad=True, device=core.numeric.get_device())
         for single_point_inParent2DPlane in self.points_inParent2DPlane:
             # Transform the point to the ellipse's coordinate system.
             flat_point_inParent2DPlane = \
                 single_point_inParent2DPlane.flatten()
             point_inParent3DPlane = \
                 torch.hstack(
-                    (flat_point_inParent2DPlane, torch.tensor(0.0))
+                    (flat_point_inParent2DPlane, torch.tensor(0.0, device=flat_point_inParent2DPlane.device))
                 )
             point_inEllipse = \
                 T_toEllipse_fromPlane.transform(point_inParent3DPlane)
@@ -428,7 +432,7 @@ class EllipseFitting():
             computation of the cost function.
         """
 
-        return self.d_cost_d_parameter.clone().detach().numpy()
+        return self.d_cost_d_parameter.clone().detach().cpu().numpy()
 
     def fit(self, options={"disp": False}):
         """fit.

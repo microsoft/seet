@@ -74,7 +74,8 @@ class PupilModel(primitives.Circle):
 
         radius = \
             torch.tensor(
-                pupil_parameters["radius"], requires_grad=requires_grad
+                pupil_parameters["radius"], requires_grad=requires_grad,
+                device=core.numeric.get_device()
             )
 
         super().__init__(

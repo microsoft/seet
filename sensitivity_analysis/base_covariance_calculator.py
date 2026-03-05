@@ -8,6 +8,7 @@ __author__ = "Paulo R. S. Mendonca (padossa@microsoft.com)"
 import json
 import sensitivity_analysis.derivative_calculators as \
     derivative_calculators
+from seet.core import numeric
 import torch
 
 
@@ -54,7 +55,7 @@ class CovarianceCalculator():
         """
 
         if not isinstance(weights, torch.Tensor):
-            weights = torch.tensor(weights)
+            weights = torch.tensor(weights, device=numeric.get_device())
 
         self.weights = weights
 
@@ -72,7 +73,7 @@ class CovarianceCalculator():
             if isinstance(stds, float):
                 stds = stds * torch.ones_like(self.baseline_stds)
             elif not isinstance(stds, torch.Tensor):
-                stds = torch.tensor(stds)
+                stds = torch.tensor(stds, device=numeric.get_device())
 
         # What if the self.baseline_stds is zero?
         self.set_weights(stds / self.baseline_stds)

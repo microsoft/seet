@@ -99,7 +99,8 @@ class SubsystemModel(core.Node):
             transform_matrix = \
                 torch.tensor(
                     camera_dict["extrinsics"],
-                    requires_grad=camera_requires_grad
+                    requires_grad=camera_requires_grad,
+                    device=core.numeric.get_device()
                 )
 
             # Default extrinsics from CAD models are TO camera FROM device.
@@ -150,7 +151,8 @@ class SubsystemModel(core.Node):
         transform_matrix = \
             torch.tensor(
                 leds_dict["extrinsics"],
-                requires_grad=leds_requires_grad
+                requires_grad=leds_requires_grad,
+                device=core.numeric.get_device()
             )
         transform_toSubsystemModel_fromLEDs = core.SE3(transform_matrix)
 
@@ -187,7 +189,8 @@ class SubsystemModel(core.Node):
             transform_matrix = \
                 torch.tensor(
                     occluder_dict["extrinsics"],
-                    requires_grad=occluder_requires_grad
+                    requires_grad=occluder_requires_grad,
+                    device=core.numeric.get_device()
                 )
             transform_toSubsystemModel_fromLEDs = core.SE3(transform_matrix)
 

@@ -75,9 +75,9 @@ def _translation(i, t):
         "y", or "z" by amount t.
     """
     if not torch.is_tensor(t):
-        t = torch.tensor(t)
+        t = torch.tensor(t, device=numeric.get_device())
 
-    stack = [t if j == i else numeric.T0 for j in range(3)]
+    stack = [t if j == i else numeric.T0.to(t.device) for j in range(3)]
 
     return torch.stack(stack)
 
@@ -136,7 +136,7 @@ def homogenize(points):
 
     # Special case of a single point when only one dimension.
     ones_size = (1, ) if len(points.size()) == 1 else (1, points.size()[1])
-    ones_row = torch.ones(ones_size)
+    ones_row = torch.ones(ones_size, device=points.device)
     return torch.cat((points, ones_row), dim=0)
 
 
@@ -178,13 +178,13 @@ def expand_to_rotation_from_x_y_axes(
     if x_axis is None:
         if y_axis is None or z_axis is None:
             # This is not a valid input.
-            return torch.eye(3)
+            return torch.eye(3, device=numeric.get_device())
 
         x_axis = torch.cross(y_axis, z_axis)
     elif y_axis is None:
         if z_axis is None:
             # This is not a valid input.
-            return torch.eye(3)
+            return torch.eye(3, device=numeric.get_device())
 
         y_axis = torch.cross(z_axis, x_axis)
     else:
@@ -222,9 +222,9 @@ def is_valid_rotation(R, dim=3, tol=numeric.EPS):
         print("Input is ill formed.")
         return False
 
-    if torch.allclose(torch.linalg.det(R), numeric.T1, rtol=tol, atol=tol):
+    if torch.allclose(torch.linalg.det(R), numeric.T1.to(R.device), rtol=tol, atol=tol):
         identity = R.T @ R
-        if torch.allclose(identity, torch.eye(dim), rtol=tol, atol=tol):
+        if torch.allclose(identity, torch.eye(dim, device=R.device), rtol=tol, atol=tol):
             return True
 
     return False
@@ -312,7 +312,7 @@ def rotation_matrix(x):
         Rotation matrix.
     """
     angle = torch.linalg.norm(x)
-    Id3 = torch.eye(3)
+    Id3 = torch.eye(3, device=x.device)
     if angle == 0:
         # At first sight, this may look strange. Since x = 0, why not just
         # return R = id? The answer is that if we did so, R would not have any
@@ -342,7 +342,7 @@ def rotation_axis(R):
     if theta == 0:
         # R is identity, but let's return a differentiable expression. This is
         # the first order approximation of the log matrix.
-        return vee_so3(R - torch.eye(3))
+        return vee_so3(R - torch.eye(3, device=R.device))
 
     omega = \
         torch.stack(
@@ -369,7 +369,7 @@ def rotation_matrix_from_u_to_v(u, v):
         # The vectors are parallel. We return a first-order approximation of
         # the result (which will be accurate due to the "< TEPS" condition)
         # which correctly propagates derivatives.
-        return torch.eye(3) + hat_so3(cross_prod)
+        return torch.eye(3, device=u.device) + hat_so3(cross_prod)
 
     # Rescale the vector so its norm is the angle between u and v. Use cosine
     # to understand angles larger than 90 degrees.

@@ -88,7 +88,7 @@ class Ellipsoid(core.Node):
             coordinates in in the ellipsoid own coordinate system.
         """
 
-        return torch.diag(torch.hstack((self.diagonal, torch.tensor(-1.0))))
+        return torch.diag(torch.hstack((self.diagonal, torch.tensor(-1.0, device=self.diagonal.device))))
 
     def get_ellipsoid_matrix_inOther(self, other):
         """get_ellipsoid_matrix_inOther.
@@ -143,8 +143,8 @@ class Ellipsoid(core.Node):
 
         # There are two solutions, and we return both of them. The first
         # solution is the one closest to the origin of the ray.
-        t0 = torch.tensor([1.0, 0.0]) @ t
-        t1 = torch.tensor([0.0, 1.0]) @ t
+        t0 = torch.tensor([1.0, 0.0], device=t.device) @ t
+        t1 = torch.tensor([0.0, 1.0], device=t.device) @ t
         if torch.abs(t0) > torch.abs(t1):
             intersection_1_inEllipsoid = \
                 origin_inEllipsoid + direction_inEllipsoid * t1
@@ -233,7 +233,7 @@ class Ellipsoid(core.Node):
             ellipsoid's apex in the coordinate system of Node object other.
         """
         apex_inEllipsoid = \
-            torch.tensor([0.0, 0.0, 1.0]) * self.shape_parameters
+            torch.tensor([0.0, 0.0, 1.0], device=self.shape_parameters.device) * self.shape_parameters
 
         transform_toOther_fromSelf = \
             self.get_transform_toOther_fromSelf(other)
@@ -415,7 +415,7 @@ class Ellipsoid(core.Node):
         )
 
         roots = core.poly_solver(poly, force_real=True)
-        dist = torch.tensor(float("inf"))
+        dist = torch.tensor(float("inf"), device=point_inEllipsoid.device)
         x = point_inEllipsoid
         for root in roots:
             diag = torch.stack(
@@ -511,7 +511,7 @@ class Ellipsoid(core.Node):
                             origin_inEllipsoid.view(3, 1)
                         )
                     ),
-                    torch.tensor([0.0, 0.0, 1.0])
+                    torch.tensor([0.0, 0.0, 1.0], device=origin_inEllipsoid.device)
                 )
             )
 
@@ -621,13 +621,13 @@ class Ellipsoid(core.Node):
 
         # Add one to the number of levels so as not to create a degenerate
         # contour at the apex.
-        levels = torch.linspace(min_level, max_level, num_level_sets + 1)
+        levels = torch.linspace(min_level, max_level, num_level_sets + 1, device=self.shape_parameters.device)
 
         occluding_contours = []
         for level in levels[:-1]:  # Do not use last, extra level.
             # Create plane.
             normal_inEllipsoid = \
-                torch.sign(level) * torch.tensor([0.0, 0.0, 1.0])
+                torch.sign(level) * torch.tensor([0.0, 0.0, 1.0], device=self.shape_parameters.device)
             homogeneous_plane_inEllipsoid = \
                 torch.hstack((normal_inEllipsoid, -torch.abs(level).view(1)))
 
@@ -1016,7 +1016,7 @@ class Ellipsoid(core.Node):
 
         with torch.no_grad():
             # Initialize variables. Bracket the interpolating parameter t.
-            bracket = torch.tensor([0.0, 1.0])
+            bracket = torch.tensor([0.0, 1.0], device=origin.device)
             delta = core.T1.clone() + tol
             projection = None
             while delta > tol:
@@ -1234,7 +1234,7 @@ class Ellipsoid(core.Node):
 
             x_outer_y = torch.outer(x, y)
             x_dot_y = x.dot(y)
-            Id = torch.eye(3)
+            Id = torch.eye(3, device=s.device)
 
             dy_dx1 = -(Id - torch.outer(x_minus_x1_norm,
                        x_minus_x1_norm)) / norm_x_minus_x1
@@ -1374,7 +1374,7 @@ class Ellipsoid(core.Node):
         """
         with torch.no_grad():
             # Initialization
-            t = torch.tensor(0.5)
+            t = torch.tensor(0.5, device=origin.device)
             interpolator = (1 - t) * origin + t * destination
             refraction = self.project_on_surface_inEllipsoid(interpolator)
 
@@ -1553,7 +1553,7 @@ class Ellipsoid(core.Node):
                     fresh_refraction,
                     create_graph=create_graph  # For second derivatives
                 )
-            tmp = torch.eye(3) - d_f_d_refraction
+            tmp = torch.eye(3, device=d_f_d_refraction.device) - d_f_d_refraction
 
             if origin.requires_grad:
                 d_f_d_origin = \

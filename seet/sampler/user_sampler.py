@@ -182,7 +182,10 @@ class UserSampler:
                 z_times_2 = self.eye_relief_disparity_sampler.generate_sample()
 
                 translation_inEye = \
-                    torch.tensor((x_times_2, y_times_2, z_times_2)) / 2
+                    torch.tensor(
+                        (x_times_2, y_times_2, z_times_2),
+                        device=core.numeric.get_device()
+                    ) / 2
 
                 for eye in user.eyes:
                     # We don't translate the eye directly. We translate the
@@ -203,7 +206,10 @@ class UserSampler:
                 # New nominal gaze. Common to both eyes.
                 horiz_angle = self.horiz_rotation_sampler.generate_sample()
                 vert_angle = self.vert_rotation_sampler.generate_sample()
-                gaze_angles = torch.tensor((horiz_angle, vert_angle))
+                gaze_angles = torch.tensor(
+                    (horiz_angle, vert_angle),
+                    device=core.numeric.get_device()
+                )
 
                 for eye in user.eyes:
                     eye.rotate_from_gaze_angles_inParent(
@@ -215,7 +221,10 @@ class UserSampler:
                         self.horiz_rotation_disparity_sampler.generate_sample()
                     vert_angle = \
                         self.vert_rotation_disparity_sampler.generate_sample()
-                    gaze_angles = torch.tensor((horiz_angle, vert_angle))
+                    gaze_angles = torch.tensor(
+                        (horiz_angle, vert_angle),
+                        device=core.numeric.get_device()
+                    )
 
                     eye.rotate_from_gaze_angles_inParent(
                         gaze_angles, move_eyelids=False

@@ -107,7 +107,7 @@ class EyeModel(core.Node):
         # Cornea.
         key = "distance from rotation center to cornea center"
         self.distance_from_rotation_center_to_cornea_center = \
-            z = torch.tensor(eye_parameters[key], requires_grad=requires_grad)
+            z = torch.tensor(eye_parameters[key], requires_grad=requires_grad, device=core.numeric.get_device())
         z_translation = core.translation_in_z(z)
         transform_toRotationCenter_fromCornea = core.SE3(z_translation)
         self.cornea = \
@@ -121,7 +121,7 @@ class EyeModel(core.Node):
         #######################################################################
         # Eyelids.
         key = "distance from rotation center to eyelids axis"
-        z = torch.tensor(eye_parameters[key], requires_grad=requires_grad)
+        z = torch.tensor(eye_parameters[key], requires_grad=requires_grad, device=core.numeric.get_device())
         z_translation = core.translation_in_z(z)
         transform_toRotationCenter_fromEyelids = core.SE3(z_translation)
         self.eyelids = \
@@ -138,7 +138,7 @@ class EyeModel(core.Node):
         # Pupil.
         key = "distance from rotation center to pupil plane"
         self.distance_from_rotation_center_to_pupil_plane = \
-            z = torch.tensor(eye_parameters[key], requires_grad=requires_grad)
+            z = torch.tensor(eye_parameters[key], requires_grad=requires_grad, device=core.numeric.get_device())
         z_translation = core.translation_in_z(z)
         transform_toRotationCenter_fromPupilPlane = core.SE3(z_translation)
         self.pupil_plane = \
@@ -155,7 +155,7 @@ class EyeModel(core.Node):
         # Limbus.
         key = "distance from rotation center to limbus plane"
         self.distance_from_rotation_center_to_limbus_plane = \
-            z = torch.tensor(eye_parameters[key], requires_grad=requires_grad)
+            z = torch.tensor(eye_parameters[key], requires_grad=requires_grad, device=core.numeric.get_device())
         z_translation = core.translation_in_z(z)
         transform_toRotationCenter_fromLimbusPlane = core.SE3(z_translation)
         self.limbus_plane = \
@@ -209,12 +209,14 @@ class EyeModel(core.Node):
         translation_vector_toCamera_fromEye = \
             torch.tensor(
                 eye_model_dict["rotationCenterInETCameraFrame"]["v"],
-                requires_grad=requires_grad
+                requires_grad=requires_grad,
+                device=core.numeric.get_device()
             ).view((3, 1))
         rotation_matrix_toEye_fromCamera = \
             torch.tensor(
                 eye_data["RotationCam2Eye"]["v"],
-                requires_grad=requires_grad
+                requires_grad=requires_grad,
+                device=core.numeric.get_device()
             ).view((3, 3))
 
         transform_toCamera_fromEye = \
@@ -255,15 +257,15 @@ class EyeModel(core.Node):
 
         shape_matrix = eye_model_dict["corneaModel"]["corneaQuadricShape"]["v"]
         lengths_semi_axes = \
-            1 / torch.sqrt(torch.diag(torch.tensor(shape_matrix).view((3, 3))))
+            1 / torch.sqrt(torch.diag(torch.tensor(shape_matrix, device=core.numeric.get_device()).view((3, 3))))
         # We compute the radii factors from the mean curvature at the apex.
         radius_of_curvature = lengths_semi_axes[:2].mean()
         radii_factors = lengths_semi_axes / radius_of_curvature
 
         secrets_cornea_dict["radius of curvature"] = \
-            radius_of_curvature.clone().detach().item()
+            radius_of_curvature.clone().detach().cpu().item()
         secrets_cornea_dict["radii factors"] = \
-            radii_factors.clone().detach().tolist()
+            radii_factors.clone().detach().cpu().tolist()
         secrets_cornea_dict["num level sets"] = 7
         secrets_cornea_dict["num points per level set"] = 30
 
@@ -375,7 +377,7 @@ class EyeModel(core.Node):
             vector in the coordinate system of the eye's parent.
         """
 
-        gaze_direction_inEye = torch.tensor([0.0, 0.0, 1.0])
+        gaze_direction_inEye = torch.tensor([0.0, 0.0, 1.0], device=core.numeric.get_device())
 
         transform_toParent_fromSelf = self.get_transform_toParent_fromSelf()
 
@@ -433,7 +435,7 @@ class EyeModel(core.Node):
         """
 
         if not torch.is_tensor(angles_deg):
-            angles_deg = torch.tensor(angles_deg)
+            angles_deg = torch.tensor(angles_deg, device=core.numeric.get_device())
 
         # Rightmost transform is applied first. Note that a vertical rotation
         # is a rotation around x, and a horizontal rotation is a rotation
@@ -497,7 +499,7 @@ class EyeModel(core.Node):
         """
 
         if not torch.is_tensor(angles_deg):
-            angles_deg = torch.tensor(angles_deg)
+            angles_deg = torch.tensor(angles_deg, device=core.numeric.get_device())
 
         self.rotate_from_gaze_angles_inParent(
             -angles_deg, order="reverse", move_eyelids=move_eyelids
@@ -519,7 +521,7 @@ class EyeModel(core.Node):
         # vector is first transformed by a change in pitch, then by a change in
         # yaw. However, eye rotations are computed by a change in yaw then in
         # pitch.
-        swap = torch.tensor([[0., 1, 0], [1, 0, 0], [0, 0, 1]])
+        swap = torch.tensor([[0., 1, 0], [1, 0, 0], [0, 0, 1]], device=core.numeric.get_device())
 
         # Because of the swap, the output in this case is not yaw_pitch_deg, as
         # the name of the function would suggest.
@@ -1096,8 +1098,8 @@ class EyeModel(core.Node):
         transform_toCornea_fromLimbus = \
             self.limbus.get_transform_toOther_fromSelf(self.cornea)
         min_level_point_inCornea = \
-            transform_toCornea_fromLimbus.transform(torch.zeros(3))
-        min_level = torch.tensor([0.0, 0.0, 1.0]) @ min_level_point_inCornea
+            transform_toCornea_fromLimbus.transform(torch.zeros(3, device=core.numeric.get_device()))
+        min_level = torch.tensor([0.0, 0.0, 1.0], device=core.numeric.get_device()) @ min_level_point_inCornea
 
         ellipses = \
             self.cornea.sample_level_sets(

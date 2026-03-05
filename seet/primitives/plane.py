@@ -45,9 +45,9 @@ class Plane(core.Node):
             requires_grad=requires_grad
         )
 
-        self.origin = torch.zeros(3)
-        self.normal = torch.tensor([0.0, 0, 1])
-        self.orthonormal = torch.eye(3, 2)
+        self.origin = torch.zeros(3, device=core.numeric.get_device())
+        self.normal = torch.tensor([0.0, 0, 1], device=core.numeric.get_device())
+        self.orthonormal = torch.eye(3, 2, device=core.numeric.get_device())
 
     @classmethod
     def create_from_origin_and_normal_inParent(
@@ -77,10 +77,10 @@ class Plane(core.Node):
         else:
             dir_normalized = normal_inParent
 
-        z_axis = torch.tensor([0.0, 0, 1])
+        z_axis = torch.tensor([0.0, 0, 1], device=normal_inParent.device)
         R = core.rotation_matrix_from_u_to_v(z_axis, dir_normalized)
         if R is None:
-            R = torch.eye(3)
+            R = torch.eye(3, device=normal_inParent.device)
 
         transform_toParent_fromNode = \
             core.SE3(

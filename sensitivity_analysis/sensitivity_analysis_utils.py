@@ -38,15 +38,15 @@ def build_single_cov_matrix(std, intra_cor=None):
     N = len(std)
     counter = 0
     if intra_cor is not None:
-        C = torch.zeros((N, N))
+        C = torch.zeros((N, N), device=core.numeric.get_device())
         for i in range(N):
             for j in range(i + 1, N):
                 C[i, j] = intra_cor[counter]
                 counter += 1
 
-        C = C + C.T + torch.diag(torch.ones(N))
+        C = C + C.T + torch.diag(torch.ones(N, device=core.numeric.get_device()))
     else:
-        C = torch.eye(N)
+        C = torch.eye(N, device=core.numeric.get_device())
 
     D = torch.diag(std)
 
@@ -132,7 +132,7 @@ def stack_covariances(first_cov, second_cov):
     return \
         torch.vstack(
             (
-                torch.hstack((first_cov, torch.zeros((M, J)))),
-                torch.hstack((torch.zeros((I, N)), second_cov))
+                torch.hstack((first_cov, torch.zeros((M, J), device=core.numeric.get_device()))),
+                torch.hstack((torch.zeros((I, N), device=core.numeric.get_device()), second_cov))
             ),
         )

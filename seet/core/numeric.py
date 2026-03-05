@@ -11,12 +11,52 @@ import itertools
 import torch
 
 
+# ---------------------------------------------------------------------------
+# Device management
+# ---------------------------------------------------------------------------
+_current_device = torch.device('cpu')
+
+
+def get_device():
+    """Return the current global compute device."""
+    return _current_device
+
+
+def set_device(device):
+    """Set the global compute device and recreate module-level constants.
+
+    Args:
+        device (str or torch.device): 'cpu', 'cuda', or a torch.device.
+    """
+    global _current_device, T0, T1, TPI, TETA, TEPS
+    _current_device = torch.device(device) if isinstance(device, str) else device
+    T0 = torch.tensor(0.0, device=_current_device)
+    T1 = torch.tensor(1.0, device=_current_device)
+    TPI = torch.tensor(3.14159265358979323846, device=_current_device)
+    TETA = torch.tensor(1.375, device=_current_device)
+    TEPS = torch.tensor(EPS, device=_current_device)
+
+    # Also update the re-exported names in seet.core so that code using
+    # ``core.T0``, ``core.TPI`` etc. picks up the new device.
+    import sys
+    _core = sys.modules.get("seet.core")
+    if _core is not None:
+        _core.T0 = T0
+        _core.T1 = T1
+        _core.TPI = TPI
+        _core.TETA = TETA
+        _core.TEPS = TEPS
+
+
+# ---------------------------------------------------------------------------
+# Module-level constants
+# ---------------------------------------------------------------------------
 DTYPE = torch.tensor(1.1).dtype
 
-T0 = torch.tensor(0.0)
-T1 = torch.tensor(1.0)
-TPI = torch.tensor(3.14159265358979323846)
-# Combined refractive index of cornea and aqueous humor
+T0 = torch.tensor(0.0)      # Tensor zero (0.0)
+T1 = torch.tensor(1.0)      # Tensor one (1.0)
+TPI = torch.tensor(3.14159265358979323846)  # Tensor PI (π)
+# TETA: Tensor ETA (η) — combined refractive index of cornea and aqueous humor
 TETA = torch.tensor(1.375)
 
 if (DTYPE == torch.float32):
@@ -26,9 +66,9 @@ else:
     EPS = 2.220446e-16
     DPLACES = 10
 
-TEPS = torch.tensor(EPS)
+TEPS = torch.tensor(EPS)  # Tensor EPS (machine epsilon for the current dtype)
 UNIT_CUBE_ROOT = -0.5 + 0.8660254037844386j
-NUMPY_DTYPE = T0.numpy().dtype
+NUMPY_DTYPE = T0.cpu().numpy().dtype
 
 
 def deg_to_rad(val):
@@ -282,8 +322,9 @@ def poly_solver(p, force_real=True, tol=TEPS * 10) -> torch.Tensor:
         roots = torch.stack(result)
 
     else:
-        bottom = torch.eye(N - 1)
-        top = torch.zeros((1, N - 1))
+        dev = p.device
+        bottom = torch.eye(N - 1, device=dev)
+        top = torch.zeros((1, N - 1), device=dev)
         companion = \
             torch.hstack(
                 (torch.vstack((top, bottom)), -p[:-1].view(N, 1))

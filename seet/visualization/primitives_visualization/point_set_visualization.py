@@ -51,7 +51,7 @@ class PointSetVisualization(core_visualization.NodeVisualization):
         self.coordinates_inVisualizationNode = \
             point_set_node.get_coordinates_inOther(
                 self.visualization_node
-            ).clone().detach().numpy()
+            ).clone().detach().cpu().numpy()
 
     def visualize(self):
         self.point_set_glyph = \

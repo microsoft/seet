@@ -11,6 +11,7 @@ from collections import deque
 import io
 import json
 from seet.core import groups
+from seet.core import numeric
 import torch
 
 
@@ -199,7 +200,8 @@ class Node():
         for child in self.children:
             child.in_place_mirror()
 
-        mirror_inYZPlane = torch.diag(torch.tensor([-1.0, 1.0, 1.0, 1.0]))
+        mirror_inYZPlane = torch.diag(torch.tensor(
+            [-1.0, 1.0, 1.0, 1.0], device=numeric.get_device()))
 
         T_toParent_fromSelf = \
             self.get_transform_toParent_fromSelf().transform_matrix
@@ -333,7 +335,7 @@ class Node():
             groups.SE3(
                 torch.hstack(
                     (
-                        torch.eye(3),
+                        torch.eye(3, device=numeric.get_device()),
                         translation_toParent_fromParent.view(3, 1)
                     )
                 )

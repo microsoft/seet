@@ -78,7 +78,8 @@ class LEDs(primitives.PointSet):
         coordinates_inSelf = \
             torch.tensor(
                 led_parameters["coordinates"],
-                requires_grad=requires_grad
+                requires_grad=requires_grad,
+                device=core.numeric.get_device()
             ).T
 
         super().__init__(

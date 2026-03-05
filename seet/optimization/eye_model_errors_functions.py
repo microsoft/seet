@@ -298,7 +298,7 @@ class EyeModelErrorFunctions():
         if is_good is False:
             # This is a "fake" led; it really is the cornea apex.
             led_inCornea = \
-                torch.tensor([0.0, 0.0, 1.0]) * eye.cornea.shape_parameters[-1]
+                torch.tensor([0.0, 0.0, 1.0], device=eye.cornea.shape_parameters.device) * eye.cornea.shape_parameters[-1]
 
         # Create a Ray node, so we can benefit from its functionality. Make it
         # ephemeral so that we don't have to worry about bloatness of the pose

@@ -11,6 +11,7 @@ from sensitivity_analysis import \
 from sensitivity_analysis.sensitivity_analysis_utils import \
     build_cross_cov_matrix, \
     build_single_cov_matrix
+from seet.core import numeric
 import os
 import torch
 
@@ -39,15 +40,15 @@ class FeaturesCovarianceCalculator(
         """
         super().__init__(parameter_file_name=parameter_file_name)
 
-        self.baseline_stds = torch.empty(0)
+        self.baseline_stds = torch.empty(0, device=numeric.get_device())
         member_names = ("glint", "pupil point", "limbus point")
         for name in member_names:
             feature_key = name + "s"
             feature_dict = self.parameters[feature_key]
-            std = torch.tensor(feature_dict["std"])
+            std = torch.tensor(feature_dict["std"], device=numeric.get_device())
             self.baseline_stds = \
                 torch.hstack((self.baseline_stds, std))
-            cor = torch.tensor(feature_dict["intra cor"])
+            cor = torch.tensor(feature_dict["intra cor"], device=numeric.get_device())
 
             # Replace empty spaces in the name with a subscript.
             name = name.replace(" ", "_")
@@ -152,7 +153,7 @@ class FeaturesCovarianceCalculator(
             # limbus points.
             if with_limbus is False:
                 num_eye_params = d_eye_params_d_input_params.shape[0]
-                return torch.zeros((num_eye_params, num_eye_params))
+                return torch.zeros((num_eye_params, num_eye_params), device=numeric.get_device())
 
             start = 2
             single_cov = self.limbus_point_single_cov
@@ -165,7 +166,7 @@ class FeaturesCovarianceCalculator(
 
         C = 0
         dim = 2  # All features are two-dimensional.
-        W = torch.eye(dim) * self.weights[start]
+        W = torch.eye(dim, device=numeric.get_device()) * self.weights[start]
         stop = len(d_eye_params_d_input_params_indices)
 
         # Each feature type corresponds to a block of columns of the

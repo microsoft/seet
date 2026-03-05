@@ -91,7 +91,7 @@ class LEDLocationsDerivatives(basic_derivatives.BasicDerivatives):
         # Derivatives with respect to pupil or limbus points are zero.
         num_parameters = self.get_num_parameters()
         if x_name.lower() != "glints":
-            return [torch.zeros(2, num_parameters) for _ in x]
+            return [torch.zeros(2, num_parameters, device=core.numeric.get_device()) for _ in x]
 
         d_x_d_parameters = []
         for i, single_glint in enumerate(x):
@@ -110,8 +110,8 @@ class LEDLocationsDerivatives(basic_derivatives.BasicDerivatives):
             #                       |         |       |       |         |
             #               block   0   ...  i-1      i      i+1  ...  N-1
 
-            left_padding = torch.zeros(2, 3 * i)
-            right_padding = torch.zeros(2, num_parameters - 3 * (i + 1))
+            left_padding = torch.zeros(2, 3 * i, device=core.numeric.get_device())
+            right_padding = torch.zeros(2, num_parameters - 3 * (i + 1), device=core.numeric.get_device())
 
             # We save computation by computing the derivative of a single glint
             # with respect to a single LED.
@@ -177,7 +177,7 @@ class LEDLocationsDerivatives(basic_derivatives.BasicDerivatives):
             tensor.
         """
 
-        zero = torch.zeros(2, self.num_transformation_parameters)
+        zero = torch.zeros(2, self.num_transformation_parameters, device=core.numeric.get_device())
         d_x_d_leds_transformation = \
             [zero for single_x in x if single_x is not None]
 

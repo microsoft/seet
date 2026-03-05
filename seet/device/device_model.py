@@ -76,7 +76,7 @@ class DeviceModel(core.Node):
         )
 
         self.display_fov = \
-            torch.tensor(device_parameters["display angular fov"])
+            torch.tensor(device_parameters["display angular fov"], device=core.numeric.get_device())
 
         self.subsystems = []
         for subsystem_model_dict in device_parameters["et subsystems"]:
@@ -108,7 +108,8 @@ class DeviceModel(core.Node):
                 transform_matrix = \
                     torch.tensor(
                         subsystem_model_dict["extrinsics"],
-                        requires_grad=local_requires_grad
+                        requires_grad=local_requires_grad,
+                        device=core.numeric.get_device()
                     )
 
                 transform_toDevice_fromSubsystemModel = \
@@ -203,8 +204,8 @@ class DeviceModel(core.Node):
         # This applies to both x and y, by replacing f with fx and fy.
 
         displays = calibration_information["Displays"]
-        affine_left = torch.tensor(displays[0]["Affine"])
-        affine_right = torch.tensor(displays[1]["Affine"])
+        affine_left = torch.tensor(displays[0]["Affine"], device=core.numeric.get_device())
+        affine_right = torch.tensor(displays[1]["Affine"], device=core.numeric.get_device())
         theta_x_rad = \
             (
                 torch.atan(0.5 / affine_left[0]) +
@@ -218,7 +219,7 @@ class DeviceModel(core.Node):
         display_fov_deg = \
             core.rad_to_deg(
                 torch.stack([theta_x_rad, theta_y_rad])
-            ).tolist()
+            ).cpu().tolist()
 
         #######################################################################
         # Cameras section of subsystem.
@@ -236,7 +237,8 @@ class DeviceModel(core.Node):
                         1.0 * camera_dict["SensorWidth"],  # Float, not int
                         1.0 * camera_dict["SensorHeight"]  # Float, not int
                     ],
-                    requires_grad=requires_grad
+                    requires_grad=requires_grad,
+                    device=core.numeric.get_device()
                 )
             # Model parameters are, in this order.
             #
@@ -250,7 +252,8 @@ class DeviceModel(core.Node):
             model_parameters = \
                 torch.tensor(
                     camera_dict["Intrinsics"]["ModelParameters"],
-                    requires_grad=requires_grad
+                    requires_grad=requires_grad,
+                    device=core.numeric.get_device()
                 )
 
             # De-normalized principal point.
@@ -268,18 +271,18 @@ class DeviceModel(core.Node):
             intrinsics_dict["pinhole parameters"] = \
                 {
                     "requires grad": requires_grad,
-                    "focal lengths": focal_lengths.clone().detach().tolist(),
+                    "focal lengths": focal_lengths.clone().detach().cpu().tolist(),
                     "principal point":
-                        principal_point.clone().detach().tolist(),
-                    "resolution": resolution.clone().detach().tolist()
+                        principal_point.clone().detach().cpu().tolist(),
+                    "resolution": resolution.clone().detach().cpu().tolist()
             }
             intrinsics_dict["distortion parameters"] = \
                 {
                     "requires grad": requires_grad,
                     "distortion center":
-                        distortion_center.clone().detach().tolist(),
+                        distortion_center.clone().detach().cpu().tolist(),
                     "distortion coefficients":
-                        distortion_coefficients.clone().detach().tolist()
+                        distortion_coefficients.clone().detach().cpu().tolist()
             }
 
             # Get the extrinsic parameters of the camera. These are in the
@@ -287,7 +290,8 @@ class DeviceModel(core.Node):
             # converted to a different coordinate system afterwards.
             R_toCamera_fromDevice = \
                 torch.tensor(
-                    camera_dict["Rt"]["Rotation"], requires_grad=requires_grad
+                    camera_dict["Rt"]["Rotation"], requires_grad=requires_grad,
+                    device=core.numeric.get_device()
                 ).view((3, 3))
             # The rotation matrices in the calibration blob have a weird 90 deg
             # rotation around z that needs to be removed
@@ -298,7 +302,8 @@ class DeviceModel(core.Node):
                 scale_toMM_fromM * \
                 torch.tensor(
                     camera_dict["Rt"]["Translation"],
-                    requires_grad=requires_grad
+                    requires_grad=requires_grad,
+                    device=core.numeric.get_device()
                 ).view((3, 1))
 
             transform_matrix_toCamera_fromDevice = \
@@ -307,12 +312,12 @@ class DeviceModel(core.Node):
                         torch.hstack(
                             (R_toCamera_fromDevice, t_toCamera_fromDevice)
                         ),
-                        torch.tensor([0.0, 0.0, 0.0, 1.0])
+                        torch.tensor([0.0, 0.0, 0.0, 1.0], device=R_toCamera_fromDevice.device)
                     )
                 )
 
             extrinsics = \
-                transform_matrix_toCamera_fromDevice.clone().detach().tolist()
+                transform_matrix_toCamera_fromDevice.clone().detach().cpu().tolist()
 
             secrets_camera = \
                 {
@@ -343,8 +348,8 @@ class DeviceModel(core.Node):
         for led in calibration_information["EyeTrackingLeds"]:
             # Note the rotation around z by 90 degrees.
             coordinates = [[led["Y"], -led["X"], led["Z"]], ]
-            coordinates = scale_toMM_fromM * torch.tensor(coordinates)
-            coordinates = coordinates.tolist()
+            coordinates = scale_toMM_fromM * torch.tensor(coordinates, device=core.numeric.get_device())
+            coordinates = coordinates.cpu().tolist()
 
             if led["AssignedEye"] == "CALIBRATION_DisplayEyeLeft":
                 left_coordinates = left_coordinates + coordinates
@@ -469,11 +474,13 @@ class DeviceModel(core.Node):
         display_fov = self.display_fov
         h_angles = \
             torch.linspace(
-                -display_fov[0] / 2, display_fov[0] / 2, grid[0]
+                -display_fov[0] / 2, display_fov[0] / 2, grid[0],
+                device=display_fov.device
             )
         v_angles = \
             torch.linspace(
-                -display_fov[1] / 2, display_fov[1] / 2, grid[0]
+                -display_fov[1] / 2, display_fov[1] / 2, grid[0],
+                device=display_fov.device
             )
 
         return [torch.hstack((h, v)) for h in h_angles for v in v_angles]

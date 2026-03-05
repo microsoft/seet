@@ -194,7 +194,7 @@ class SceneModelVisualization(core_visualization.NodeVisualization):
             self.axes.scatter(
                 *torch.stack(
                     visible_glints_inVisualizationNode
-                ).T.clone().detach().numpy(),
+                ).T.clone().detach().cpu().numpy(),
                 s=self.glint_style["s"],
                 c=self.glint_style["c"],
                 marker=self.glint_style["marker"],
@@ -259,7 +259,7 @@ class SceneModelVisualization(core_visualization.NodeVisualization):
         for single_piece in pieces:
             glyph = \
                 self.axes.plot(
-                    *torch.stack(single_piece).T.clone().detach().numpy(),
+                    *torch.stack(single_piece).T.clone().detach().cpu().numpy(),
                     c=self.refracted_pupil_style["c"],
                     linestyle=self.refracted_pupil_style["linestyle"],
                     **kwargs

@@ -12,6 +12,7 @@ from sensitivity_analysis import \
 from sensitivity_analysis.sensitivity_analysis_utils import \
     build_cross_cov_matrix, \
     build_single_cov_matrix
+from seet.core import numeric
 import os
 import torch
 
@@ -47,8 +48,8 @@ class LEDsCovarianceCalculator(
         if self.cov is None:
             # Full covariance matrix is not available. Get individual
             # covariance and cross-covariance components.
-            std = torch.tensor(self.parameters["std"])
-            cor = torch.tensor(self.parameters["intra cor"])
+            std = torch.tensor(self.parameters["std"], device=numeric.get_device())
+            cor = torch.tensor(self.parameters["intra cor"], device=numeric.get_device())
             self.single_cov = build_single_cov_matrix(std, cor)
             self.inter_cor = self.parameters.get("inter cor", 0)
             self.cross_cov = \
@@ -102,7 +103,7 @@ class LEDsCovarianceCalculator(
         W = torch.diag(self.weights)
 
         if self.cov is not None:
-            W_ = torch.empty((0, 0))
+            W_ = torch.empty((0, 0), device=numeric.get_device())
             for led_idx in range(feat_start, feat_stop, 3):  # LEDs are 3D
                 W_ = sensitivity_analysis_utils.stack_covariances(W_, W)
 

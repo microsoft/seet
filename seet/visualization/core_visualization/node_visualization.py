@@ -8,6 +8,7 @@ __author__ = "Paulo R. S. Mendonca (padossa@microsoft.com)"
 
 import json
 import seet.core as core
+from seet.core import numeric
 import torch
 
 
@@ -193,8 +194,8 @@ class NodeVisualization():
 
         # Get coordinates of keypoints in the coordinate system of the
         # visualization node.
-        origin_inSelf = torch.zeros(3)
-        xyz_inSelf = torch.eye(3) * self.scale_mm
+        origin_inSelf = torch.zeros(3, device=numeric.get_device())
+        xyz_inSelf = torch.eye(3, device=numeric.get_device()) * self.scale_mm
         transform_toVisualizationNode_fromSelf = \
             self.node_object.get_transform_toOther_fromSelf(
                 self.visualization_node
@@ -206,14 +207,14 @@ class NodeVisualization():
 
         # Show the coordinates.
         self.axes.scatter(
-            *origin_inVisualizationNode.clone().detach().numpy(),
+            *origin_inVisualizationNode.clone().detach().cpu().numpy(),
             **self.origin_style
         )
         for i in range(3):
             direction = \
                 torch.stack(
                     (xyz_inVisualizationNode[:, i], origin_inVisualizationNode)
-                ).clone().detach().numpy()
+                ).clone().detach().cpu().numpy()
             self.axes.plot(*direction.T, c=self.colors[i])
 
         self.adjust_3D(self.axes)

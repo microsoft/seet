@@ -64,8 +64,8 @@ class NormalizedCamera(core.Node):
                 name="optical center of camera " + name
             )
 
-        image_plane_origin_inCamera = torch.tensor([0.0, 0.0, 1.0])
-        image_plane_normal_inCamera = torch.tensor([0.0, 0.0, 1.0])
+        image_plane_origin_inCamera = torch.tensor([0.0, 0.0, 1.0], device=core.numeric.get_device())
+        image_plane_normal_inCamera = torch.tensor([0.0, 0.0, 1.0], device=core.numeric.get_device())
         self.image_plane = \
             primitives.Plane.create_from_origin_and_normal_inParent(
                 self,
@@ -104,11 +104,11 @@ class NormalizedCamera(core.Node):
             angle_deg (float or torch.float): angle in degrees by which to
             rotate the camera.
         """
-        normalized_axis = torch.tensor([1.0, 0.0, 0.0])
+        normalized_axis = torch.tensor([1.0, 0.0, 0.0], device=core.numeric.get_device())
         if axis == "y":
-            normalized_axis = torch.tensor([0.0, 1.0, 0.0])
+            normalized_axis = torch.tensor([0.0, 1.0, 0.0], device=core.numeric.get_device())
         elif axis == "z":
-            normalized_axis = torch.tensor([0.0, 0.0, 1.0])
+            normalized_axis = torch.tensor([0.0, 0.0, 1.0], device=core.numeric.get_device())
 
         angle_axis = normalized_axis * core.deg_to_rad(angle_deg)
 
@@ -290,9 +290,9 @@ class NormalizedCamera(core.Node):
         Q_inv = \
             torch.vstack(
                 (
-                    torch.hstack((D1, torch.zeros((2, 1)), d2)),
-                    torch.zeros((1, 4)),
-                    torch.hstack((d2.T, torch.zeros((1, 1)), d3))
+                    torch.hstack((D1, torch.zeros((2, 1), device=D1.device), d2)),
+                    torch.zeros((1, 4), device=D1.device),
+                    torch.hstack((d2.T, torch.zeros((1, 1), device=D1.device), d3))
                 )
             )
 
@@ -386,7 +386,7 @@ class NormalizedCamera(core.Node):
             camera's optical axis.
         """
 
-        optical_axis_inCamera = torch.tensor([0.0, 0.0, 1.0])
+        optical_axis_inCamera = torch.tensor([0.0, 0.0, 1.0], device=core.numeric.get_device())
 
         transform_toOther_fromCamera = \
             self.get_transform_toOther_fromSelf(other)
@@ -475,7 +475,7 @@ class NormalizedCamera(core.Node):
             #          diag([1, -1, 1]) @ R1.T
             #   = R1_ @ diag(eigenvalues) @ R1_T.
 
-            R1 = R1 @ torch.diag(torch.tensor([1.0, -1.0, 1.0]))
+            R1 = R1 @ torch.diag(torch.tensor([1.0, -1.0, 1.0], device=R1.device))
 
         # Obtain the second rotation.
         diff_10 = eigenvalues[1] - eigenvalues[0]  # >= 0
@@ -507,9 +507,9 @@ class NormalizedCamera(core.Node):
         # in front of the camera), the sign of delta must be adjusted according
         # to whether we take RC_pos or RC_neg.
         center_circle_inRotatedPlane_pos = \
-            torch.hstack((delta, torch.tensor(0.0), dist))
+            torch.hstack((delta, torch.tensor(0.0, device=delta.device), dist))
         center_circle_inRotatedPlane_neg = \
-            torch.hstack((-delta, torch.tensor(0.0), dist))
+            torch.hstack((-delta, torch.tensor(0.0, device=delta.device), dist))
         center_circle_inCamera_pos = RC_pos @ center_circle_inRotatedPlane_pos
         center_circle_inCamera_neg = RC_neg @ center_circle_inRotatedPlane_neg
 

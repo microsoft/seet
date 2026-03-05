@@ -8,6 +8,7 @@ __author__ = "Paulo R. S. Mendonca (padossa@microsoft.com)"
 
 
 import seet.primitives as primitives
+from seet.core import numeric
 from seet.visualization import core_visualization
 from seet.visualization import primitives_visualization
 import seet.visualization.user_visualization as user_visualization
@@ -72,12 +73,14 @@ class EyeModelVisualization(core_visualization.NodeVisualization):
         transform_toOther_fromLimbus = \
             eye.limbus.get_transform_toOther_fromSelf(eye.cornea)
         limbus_center_inCornea = \
-            transform_toOther_fromLimbus.transform(torch.zeros(3))
+            transform_toOther_fromLimbus.transform(
+                torch.zeros(3, device=numeric.get_device())
+            )
         self.cornea_glyph = \
             primitives_visualization.EllipsoidVisualization(
                 eye.cornea,
                 self.axes,
-                min_level=limbus_center_inCornea.clone().detach().numpy()[-1],
+                min_level=limbus_center_inCornea.clone().detach().cpu().numpy()[-1],
                 num_ellipses=num_level_sets,
                 num_points_per_ellipse=num_points_per_ellipse,
                 visualization_node=self.visualization_node,

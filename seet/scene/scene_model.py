@@ -83,11 +83,12 @@ class SceneModel(core.Node):
             transform_matrix_toScene_fromUser = \
                 torch.tensor(
                     user_dic["extrinsics"],
-                    requires_grad=requires_grad
+                    requires_grad=requires_grad,
+                    device=core.numeric.get_device()
                 )
         else:
             transform_matrix_toScene_fromUser = \
-                torch.eye(4, requires_grad=requires_grad)
+                torch.eye(4, requires_grad=requires_grad, device=core.numeric.get_device())
 
         if requires_grad is None:
             user_requires_grad = user_dic.get("requires grad", False)
@@ -143,11 +144,12 @@ class SceneModel(core.Node):
                 transform_matrix_toScene_fromDevice = \
                     torch.tensor(
                         device_dic["extrinsics"],
-                        requires_grad=device_requires_grad
+                        requires_grad=device_requires_grad,
+                        device=core.numeric.get_device()
                     )
             else:
                 transform_matrix_toScene_fromDevice = \
-                    torch.eye(4, requires_grad=requires_grad)
+                    torch.eye(4, requires_grad=requires_grad, device=core.numeric.get_device())
 
             self.device = device.DeviceModel(
                 self,  # Adds newly created device as a child of scene.
@@ -248,7 +250,7 @@ class SceneModel(core.Node):
             camera_extrinsics = \
                 et_subsystem["cameras"][0]["extrinsics"]
 
-            transform_matrix = torch.tensor(camera_extrinsics)
+            transform_matrix = torch.tensor(camera_extrinsics, device=core.numeric.get_device())
             if et_subsystem["cameras"][0]["extrinsics type"] == "inverse":
                 transform_matrix_toCamera_fromDevice = \
                     torch.linalg.pinv(transform_matrix)
@@ -287,7 +289,7 @@ class SceneModel(core.Node):
                 eye_dict["cornea"]["radii factors"][2]  # 2 for z.
             cornea_apexes_inEye = \
                 cornea_apexes_inEye + \
-                [torch.tensor([0.0, 0.0, z_cornea_apex_inEye]), ]
+                [torch.tensor([0.0, 0.0, z_cornea_apex_inEye], device=core.numeric.get_device()), ]
 
         left_cornea_apex_inDevice = \
             transform_toLeftEye_fromDevice.inverse_transform(
@@ -303,11 +305,11 @@ class SceneModel(core.Node):
 
         left_eye_axis_inDevice = \
             transform_toLeftEye_fromDevice.rotation.inverse_transform(
-                torch.tensor([0.0, 0.0, 1.0])
+                torch.tensor([0.0, 0.0, 1.0], device=core.numeric.get_device())
             )
         right_eye_axis_inDevice = \
             transform_toRightEye_fromDevice.rotation.inverse_transform(
-                torch.tensor([0.0, 0.0, 1.0])
+                torch.tensor([0.0, 0.0, 1.0], device=core.numeric.get_device())
             )
         user_z_axis_inDevice = \
             core.normalize(
@@ -356,7 +358,7 @@ class SceneModel(core.Node):
         transform_toUser_fromDevice = \
             core.SE3(
                 user_rotation_matrix_toUser_fromDevice @
-                torch.hstack((torch.eye(3), -user_origin_inDevice.view(3, 1)))
+                torch.hstack((torch.eye(3, device=user_origin_inDevice.device), -user_origin_inDevice.view(3, 1)))
             )
 
         # We can change the default IPD to the value obtained from user
@@ -377,7 +379,7 @@ class SceneModel(core.Node):
             "Created from " + user_blob["name"] + " and " + device_blob["name"]
         secrets_scene_blob["user"] = \
             {
-                "extrinsics": torch.eye(4).tolist(),
+                "extrinsics": torch.eye(4, device=core.numeric.get_device()).cpu().tolist(),
                 "requires grad": requires_grad,
                 "path": None,
                 "parameter file": user_blob
@@ -386,7 +388,7 @@ class SceneModel(core.Node):
             {
                 "extrinsics":
                     transform_toUser_fromDevice.transform_matrix.clone().
-                    detach().tolist(),
+                    detach().cpu().tolist(),
                 "requires grad": requires_grad,
                 "path": None,
                 "parameter file": device_blob

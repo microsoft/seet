@@ -93,7 +93,8 @@ class Occluder(primitives.PointSet):
         coordinates_inSelf = \
             torch.tensor(
                 occluder_parameters["coordinates"],
-                requires_grad=requires_grad
+                requires_grad=requires_grad,
+                device=core.numeric.get_device()
             ).T
 
         super().__init__(
@@ -153,7 +154,7 @@ class Occluder(primitives.PointSet):
             second_point = core.normalize(intersection_inPlane)
             z_coordinate_of_cross_product = \
                 first_point @ \
-                torch.tensor([[0.0, 1.0], [-1.0, 0.0]]) @ \
+                torch.tensor([[0.0, 1.0], [-1.0, 0.0]], device=first_point.device) @ \
                 second_point
             angle_sum_rad += torch.asin(z_coordinate_of_cross_product)
             first_point = second_point

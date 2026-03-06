@@ -121,7 +121,12 @@ class DeviceSampler:
                         for i in range(3)
                     ]
 
-                angle_axis_rad = core.deg_to_rad(torch.tensor(angle_axis_deg))
+                angle_axis_rad = core.deg_to_rad(
+                    torch.tensor(
+                        angle_axis_deg,
+                        device=core.numeric.get_device()
+                    )
+                )
                 rotation_matrix_toDevice_fromDevice = \
                     core.rotation_matrix(angle_axis_rad)
                 transform_toDevice_fromDevice = \
@@ -142,7 +147,12 @@ class DeviceSampler:
 
                 transform_toDevice_fromDevice = \
                     core.groups.SE3.compose_transforms(
-                        core.groups.SE3(torch.tensor(translation)),
+                        core.groups.SE3(
+                        torch.tensor(
+                            translation,
+                            device=core.numeric.get_device()
+                        )
+                    ),
                         transform_toDevice_fromDevice
                     )
 

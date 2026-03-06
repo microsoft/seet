@@ -70,7 +70,7 @@ class BasicLiftingDerivatives(basic_derivatives.BasicDerivatives):
             # zero.
             return \
                 [
-                    torch.zeros(2, num_parameters) for single_x in x
+                    torch.zeros(2, num_parameters, device=core.numeric.get_device()) for single_x in x
                     if single_x is not None
                 ]
 
@@ -106,8 +106,8 @@ class BasicLiftingDerivatives(basic_derivatives.BasicDerivatives):
             assert (angles is not None), "Angles not initialized"
             angle_i = angles[i]
 
-            left_padding = torch.zeros(2, j)
-            right_padding = torch.zeros(2, num_parameters - j - 1)
+            left_padding = torch.zeros(2, j, device=core.numeric.get_device())
+            right_padding = torch.zeros(2, num_parameters - j - 1, device=core.numeric.get_device())
             j += 1
 
             d_xi_d_angle_i = \

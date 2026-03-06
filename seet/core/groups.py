@@ -83,13 +83,14 @@ class PSL3():
 
     @classmethod
     def create_identity(cls, requires_grad=False):
-        Identity = torch.eye(4, requires_grad=requires_grad)
+        dev = numeric.get_device()
+        Identity = torch.eye(4, requires_grad=requires_grad, device=dev)
         if requires_grad:
             # Have to explicitly compute inverse so that derivatives are
             # correctly propagated.
             inv_Identity = torch.linalg.pinv(Identity)
         else:
-            inv_Identity = torch.eye(4)
+            inv_Identity = torch.eye(4, device=dev)
 
         return cls(Identity, inv_Identity)
 
@@ -218,14 +219,15 @@ class SO3(PSL3):
         else:
             R_inv = R.T
 
+        dev = R.device
         actual = R_inv @ R
-        expected = torch.eye(3)
+        expected = torch.eye(3, device=dev)
         if not torch.allclose(
             actual, expected, rtol=numeric.EPS * 100, atol=numeric.EPS * 100
         ):
             print("Rotation matrix has low accuracy.")
 
-        zero_vector = torch.zeros(3)
+        zero_vector = torch.zeros(3, device=dev)
         one_vector = geometry.homogenize(zero_vector)
 
         three_by_four = torch.hstack((R, zero_vector.view(3, 1)))
@@ -266,7 +268,7 @@ class SE3(PSL3):
 
             if not torch.allclose(
                 matrix[-1, :],
-                geometry.homogenize(torch.zeros(3)),
+                geometry.homogenize(torch.zeros(3, device=matrix.device)),
                 rtol=numeric.EPS,
                 atol=numeric.EPS
             ):
@@ -292,11 +294,12 @@ class SE3(PSL3):
         """
         if transform_matrix.ndim == 1 or transform_matrix.size()[1] == 1:
             # Input is translation.
-            self.rotation = SO3(torch.eye(3))
-            top = torch.hstack((torch.eye(3), transform_matrix.view(3, 1)))
+            dev = transform_matrix.device
+            self.rotation = SO3(torch.eye(3, device=dev))
+            top = torch.hstack((torch.eye(3, device=dev), transform_matrix.view(3, 1)))
             neg_top = \
-                torch.hstack((torch.eye(3), -transform_matrix.view(3, 1)))
-            bottom = torch.tensor((0.0, 0.0, 0.0, 1.0))
+                torch.hstack((torch.eye(3, device=dev), -transform_matrix.view(3, 1)))
+            bottom = torch.tensor((0.0, 0.0, 0.0, 1.0), device=dev)
             transform_matrix_4x4 = torch.vstack((top, bottom.view(1, 4)))
             inverse_transform_matrix_4x4 = \
                 torch.vstack((neg_top, bottom.view(1, 4)))
@@ -318,7 +321,7 @@ class SE3(PSL3):
                     assert (N == 4), \
                         "Transformation matrix must be 3 x 3, 3 x 4, or 4 x 4."
 
-                    one_vector = geometry.homogenize(torch.zeros(3))
+                    one_vector = geometry.homogenize(torch.zeros(3, device=transform_matrix.device))
                     transform_matrix_4x4 = \
                         torch.vstack((transform_matrix, one_vector.view(1, 4)))
                     if inverse_transform_matrix is not None:

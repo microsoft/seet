@@ -96,7 +96,9 @@ class EyeVisibilityStatistics:
             else:
                 sign = 1
 
-            camera_center_inPupil = torch.tensor(pupil_data[i, :])
+            camera_center_inPupil = torch.tensor(
+                pupil_data[i, :], device=core.numeric.get_device()
+            )
 
             # Results across all gaze directions.
             h_angle_deg = \
@@ -104,7 +106,7 @@ class EyeVisibilityStatistics:
                     torch.atan2(
                         camera_center_inPupil[0], camera_center_inPupil[-1]
                     )
-                ).clone().detach().numpy() * sign  # Fix sign!
+                ).clone().detach().cpu().numpy() * sign  # Fix sign!
             horizontal_angle_deg = horizontal_angle_deg + [h_angle_deg, ]
 
             v_angle_deg = \
@@ -112,7 +114,7 @@ class EyeVisibilityStatistics:
                     torch.atan2(
                         camera_center_inPupil[1], camera_center_inPupil[-1]
                     )
-                ).clone().detach().numpy()
+                ).clone().detach().cpu().numpy()
             vertical_angle_deg = vertical_angle_deg + [v_angle_deg, ]
 
             # Results for nominal gaze.

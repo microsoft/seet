@@ -75,7 +75,7 @@ class EllipseVisualization(core_visualization.NodeVisualization):
         coordinates = self.coordinates_inVisualizationNode
         self.contour_glyph = \
             self.axes.plot(
-                *coordinates.clone().detach().numpy(), **self.kwargs
+                *coordinates.clone().detach().cpu().numpy(), **self.kwargs
             )
 
         if self.show_origin:

@@ -105,12 +105,14 @@ class Polynomial3KCamera(pinhole_camera.PinholeCamera):
         distortion_center = \
             torch.tensor(
                 distortion_parameters["distortion center"],
-                requires_grad=requires_grad
+                requires_grad=requires_grad,
+                device=core.numeric.get_device()
             )
         distortion_coefficients = \
             torch.tensor(
                 distortion_parameters["distortion coefficients"],
-                requires_grad=requires_grad
+                requires_grad=requires_grad,
+                device=core.numeric.get_device()
             )
         self.set_distortion_parameters(
             distortion_center, distortion_coefficients

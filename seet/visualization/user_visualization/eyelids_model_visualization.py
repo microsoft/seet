@@ -76,7 +76,7 @@ class EyelidsModelVisualization(core_visualization.NodeVisualization):
                 self.axes.plot(
                     *torch.stack(
                         self.eyelids_inVisualizationNode[i]
-                    ).T.clone().detach().numpy(),
+                    ).T.clone().detach().cpu().numpy(),
                     **self.style_dict[self.style_keys[i]]
                 )
 

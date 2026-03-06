@@ -40,7 +40,7 @@ class Point(core.Node):
             name (string, optional): name of point object. Defaults to "".
         """
 
-        self.coordinates = torch.zeros(3)
+        self.coordinates = torch.zeros(3, device=core.numeric.get_device())
 
         super().__init__(
             parent,
@@ -71,7 +71,7 @@ class Point(core.Node):
         transform_matrix_toParent_fromSelf = \
             torch.hstack(
                 (
-                    torch.eye(4, 3),
+                    torch.eye(4, 3, device=coordinates_inParent.device),
                     core.homogenize(coordinates_inParent).view(4, 1)
                 )
             )

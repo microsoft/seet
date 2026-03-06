@@ -76,7 +76,7 @@ class LEDsParameters():
         self.all_translations = []
         self.all_coordinates_inSubsystem = []
         for led in all_coordinates_inSubsystem:
-            translation = torch.zeros(3, requires_grad=True)
+            translation = torch.zeros(3, requires_grad=True, device=core.numeric.get_device())
             self.all_translations = self.all_translations + [translation, ]
 
             # We want to transform the LED coordinates with respect to the
@@ -117,8 +117,8 @@ class LEDsParameters():
 
         # Finally, we also create axis-angle and translation tensors that apply
         # jointly to all LEDs.
-        self.joint_axis_angle = torch.zeros(3, requires_grad=True)
-        self.joint_translation = torch.zeros(3, requires_grad=True)
+        self.joint_axis_angle = torch.zeros(3, requires_grad=True, device=core.numeric.get_device())
+        self.joint_translation = torch.zeros(3, requires_grad=True, device=core.numeric.get_device())
 
         # We want to transform the LED coordinates with respect to the
         # camera coordinate system, but we need to achieve that through the
@@ -173,8 +173,8 @@ class CameraExtrinsicParameters():
 
         # We wish to compute derivatives of our measurements with respect to
         # the rotation and translation below.
-        self.axis_angle = torch.zeros(3, requires_grad=True)
-        self.translation = torch.zeros(3, requires_grad=True)
+        self.axis_angle = torch.zeros(3, requires_grad=True, device=core.numeric.get_device())
+        self.translation = torch.zeros(3, requires_grad=True, device=core.numeric.get_device())
 
         # We have to effect this transformation using the method
         # update_transform_toParent_fromSelf, which takes as input an update
@@ -251,8 +251,8 @@ class EyePoseParameters():
         """Set rotation angles and translation w.r.t. which to differentiate.
         """
 
-        self.angles_deg = torch.zeros(2, requires_grad=True)
-        self.translation = torch.zeros(3, requires_grad=True)
+        self.angles_deg = torch.zeros(2, requires_grad=True, device=core.numeric.get_device())
+        self.translation = torch.zeros(3, requires_grad=True, device=core.numeric.get_device())
 
         self.eye.rotate_from_gaze_angles_inParent(self.angles_deg)
         self.eye.translate_inParent(self.translation)

@@ -237,7 +237,12 @@ class SceneSampler:
                         for i in range(3)
                     ]
 
-                angle_axis_rad = core.deg_to_rad(torch.tensor(angle_axis_deg))
+                angle_axis_rad = core.deg_to_rad(
+                    torch.tensor(
+                        angle_axis_deg,
+                        device=core.numeric.get_device()
+                    )
+                )
                 rotation_matrix_toScene_fromScene = \
                     core.rotation_matrix(angle_axis_rad)
                 transform_toScene_fromScene = \
@@ -260,7 +265,12 @@ class SceneSampler:
 
                 # We need to convert it to the scene coordinate system.
                 translation_toEye_fromEye = \
-                    core.groups.SE3(torch.tensor(translation))
+                    core.groups.SE3(
+                        torch.tensor(
+                            translation,
+                            device=core.numeric.get_device()
+                        )
+                    )
                 translation_toScene_fromEye = \
                     user.eyes[0].get_transform_toOther_fromSelf(self.scene)
                 translation_toScene_fromScene = \
@@ -367,16 +377,22 @@ class SceneSampler:
                     fov_range_deg = self.scene.device.display_fov / 2
                     h_fov_range_deg = \
                         torch.linspace(
-                            -fov_range_deg[0], fov_range_deg[0], gaze_grid[0]
+                            -fov_range_deg[0], fov_range_deg[0], gaze_grid[0],
+                            device=core.numeric.get_device()
                         )
                     v_fov_range_deg = \
                         torch.linspace(
-                            -fov_range_deg[1], fov_range_deg[1], gaze_grid[1]
+                            -fov_range_deg[1], fov_range_deg[1], gaze_grid[1],
+                            device=core.numeric.get_device()
                         )
                     rotate = True
                 else:
-                    h_fov_range_deg = torch.zeros(1)
-                    v_fov_range_deg = torch.zeros(1)
+                    h_fov_range_deg = torch.zeros(
+                        1, device=core.numeric.get_device()
+                    )
+                    v_fov_range_deg = torch.zeros(
+                        1, device=core.numeric.get_device()
+                    )
                     rotate = False
 
                 subsystem = et_scene.device.subsystems[subsystem_index]
@@ -396,10 +412,12 @@ class SceneSampler:
                                 )
                             eye.rotate_from_gaze_angles_inParent(angles_deg)
                         else:
-                            angles_deg = torch.zeros(2)
+                            angles_deg = torch.zeros(
+                                2, device=core.numeric.get_device()
+                            )
 
                         row_grid_angle = \
-                            [*angles_deg.clone().detach().numpy()]
+                            [*angles_deg.clone().detach().cpu().numpy()]
 
                         #######################################################
                         # Device plus user data.
@@ -421,10 +439,12 @@ class SceneSampler:
                             camera.get_transform_toOther_fromSelf(eye.pupil)
                         optical_center_in_pupil = \
                             transform_toPupil_fromCamera.transform(
-                                torch.zeros(3)
+                                torch.zeros(
+                                    3, device=core.numeric.get_device()
+                                )
                             )
                         row_camera_center_in_pupil = \
-                            [*optical_center_in_pupil.clone().detach().numpy()]
+                            [*optical_center_in_pupil.clone().detach().cpu().numpy()]
 
                         # Eye-relief data.
                         eye_relief_plane = subsystem.eye_relief_plane
@@ -435,7 +455,7 @@ class SceneSampler:
                             -1 * eye_relief_plane.\
                             compute_signed_distance_to_point_inPlane(
                                 cornea_apex_inPlane
-                            ).clone().detach().numpy()
+                            ).clone().detach().cpu().numpy()
 
                         row_delta_eye_relief = [delta_eye_relief, ]
 
@@ -448,11 +468,11 @@ class SceneSampler:
                         gaze_direction_inScene = \
                             eye.get_gaze_direction_inOther(et_scene)
                         row_gaze_direction = \
-                            [*gaze_direction_inScene.clone().detach().numpy()]
+                            [*gaze_direction_inScene.clone().detach().cpu().numpy()]
 
                         # IPD data.
                         IPD_data = et_scene.user.compute_IPD()
-                        row_IPD = [IPD_data.clone().detach().numpy(), ]
+                        row_IPD = [IPD_data.clone().detach().cpu().numpy(), ]
 
                         #######################################################
                         # Putting it all together.
@@ -503,7 +523,10 @@ class SceneSampler:
         ]
 
         # Parameters to compute area element
-        d_theta = torch.tensor(2 * torch.pi / num_angles, requires_grad=True)
+        d_theta = torch.tensor(
+            2 * torch.pi / num_angles, requires_grad=True,
+            device=core.numeric.get_device()
+        )
 
         num_subsystems = len(self.scene.device.subsystems)
         data = []

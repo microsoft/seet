@@ -54,8 +54,8 @@ class Ellipse(core.Node):
             requires_grad=requires_grad
         )
 
-        self.center = torch.zeros(3)
-        self.normal = torch.Tensor([0.0, 0.0, 1.0])
+        self.center = torch.zeros(3, device=core.numeric.get_device())
+        self.normal = torch.tensor([0.0, 0.0, 1.0], device=core.numeric.get_device())
         self.x_radius = x_radius
         self.y_radius = y_radius
 
@@ -121,15 +121,15 @@ class Ellipse(core.Node):
             torch.hstack(
                 (
                     rotation_to2DPlane_fromEllipse,
-                    torch.zeros(2, 1),
+                    torch.zeros(2, 1, device=rotation_to2DPlane_fromEllipse.device),
                     center_in2DPlane.view(2, 1)
                 )
             )
         bottom_2x4 = \
             core.stack_tensors(
                 (
-                    torch.tensor([0.0, 0.0, 1.0, 0.0]),
-                    torch.tensor([0.0, 0.0, 0.0, 1.0])
+                    torch.tensor([0.0, 0.0, 1.0, 0.0], device=rotation_to2DPlane_fromEllipse.device),
+                    torch.tensor([0.0, 0.0, 0.0, 1.0], device=rotation_to2DPlane_fromEllipse.device)
                 )
             )
         transform_matrix_to3DPlane_fromEllipse = \
@@ -188,7 +188,7 @@ class Ellipse(core.Node):
 
         if torch.linalg.det(rotation_toEllipse_from2DPlane) < 0:
             rotation_toEllipse_from2DPlane = \
-                torch.diag(torch.tensor([-1.0, 1.0])) @ \
+                torch.diag(torch.tensor([-1.0, 1.0], device=C_in2DPlane.device)) @ \
                 rotation_toEllipse_from2DPlane
         rotation_to2DPlane_fromEllipse = rotation_toEllipse_from2DPlane.T
 
@@ -202,15 +202,15 @@ class Ellipse(core.Node):
             torch.hstack(
                 (
                     rotation_to2DPlane_fromEllipse,
-                    torch.zeros(2, 1),
+                    torch.zeros(2, 1, device=C_in2DPlane.device),
                     center_in2DPlane.view(2, 1)
                 )
             )
         bottom_2x4 = \
             core.stack_tensors(
                 (
-                    torch.tensor([0.0, 0.0, 1.0, 0.0]),
-                    torch.tensor([0.0, 0.0, 0.0, 1.0])
+                    torch.tensor([0.0, 0.0, 1.0, 0.0], device=C_in2DPlane.device),
+                    torch.tensor([0.0, 0.0, 0.0, 1.0], device=C_in2DPlane.device)
                 )
             )
         transform_matrix_to3DPlane_fromEllipse = \
@@ -244,7 +244,7 @@ class Ellipse(core.Node):
                     (
                         self.x_radius * self.x_radius,
                         self.y_radius * self.y_radius,
-                        torch.tensor(-1.0)
+                        torch.tensor(-1.0, device=self.x_radius.device)
                     )
                 )
             )
@@ -461,7 +461,8 @@ class Ellipse(core.Node):
                 0,
                 2 * core.TPI.item(),
                 num_points + 1,
-                requires_grad=requires_grad
+                requires_grad=requires_grad,
+                device=self.x_radius.device
             )[:-1]
 
         # Same operations can be vectorized if the angles are held on a single
@@ -575,7 +576,7 @@ class Ellipse(core.Node):
         p1 = 2 * (a4b2 + a2b4 - a2b2 * x02 - a2b2 * y02)
         p2 = (a4 + 4 * a2b2 + b4 - a2 * x02 - b2 * y02)
         p3 = 2 * (a2 + b2)
-        p4 = torch.tensor(1.0)
+        p4 = torch.tensor(1.0, device=a2.device)
 
         p = torch.hstack((p0, p1, p2, p3, p4))
         roots = core.poly_solver(p)
@@ -585,7 +586,7 @@ class Ellipse(core.Node):
         min_dist = torch.inf
         result_inEllipse = \
             torch.hstack((self.x_radius, self.y_radius)) / \
-            torch.sqrt(torch.tensor(2.0))
+            torch.sqrt(torch.tensor(2.0, device=a2.device))
         for s in roots:
             candidate_inEllipse = \
                 torch.hstack((a2 / (s + a2) * x0, b2 / (s + b2) * y0))

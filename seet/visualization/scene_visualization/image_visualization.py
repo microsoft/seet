@@ -12,6 +12,7 @@ from seet.visualization.scene_visualization \
     import scene_visualization_configs, scene_model_visualization
 import os
 import torch
+from seet.core import numeric
 
 from seet.visualization.user_visualization import user_visualization_configs
 
@@ -161,7 +162,7 @@ class ImageVisualization(core_visualization.NodeVisualization):
             # Plot as a scatter plot.
             self.glints_glyph = \
                 self.axes.scatter(
-                    *glints_inPixels.T.clone().detach().numpy(),
+                    *glints_inPixels.T.clone().detach().cpu().numpy(),
                     s=self.glint_style["s"],
                     c=self.glint_style["c"],
                     marker=self.glint_style["marker"],
@@ -231,7 +232,7 @@ class ImageVisualization(core_visualization.NodeVisualization):
                 self.refracted_pupil_glyph + \
                 [
                     self.axes.plot(
-                        *torch.stack(single_piece).T.clone().detach().numpy(),
+                        *torch.stack(single_piece).T.clone().detach().cpu().numpy(),
                         c=self.refracted_pupil_style["c"],
                         linestyle=self.refracted_pupil_style["linestyle"],
                         linewidth=self.refracted_pupil_style["linewidth"],
@@ -300,7 +301,7 @@ class ImageVisualization(core_visualization.NodeVisualization):
         for single_piece in pieces:
             glyph = \
                 self.axes.plot(
-                    *torch.stack(single_piece).T.clone().detach().numpy(),
+                    *torch.stack(single_piece).T.clone().detach().cpu().numpy(),
                     c=self.occluding_contour_style["c"],
                     linestyle=self.occluding_contour_style["linestyle"],
                     linewidth=self.occluding_contour_style["linewidth"],
@@ -369,7 +370,7 @@ class ImageVisualization(core_visualization.NodeVisualization):
 
             glyph = \
                 self.axes.plot(
-                    *torch.stack(points_inPixels).T.clone().detach().numpy(),
+                    *torch.stack(points_inPixels).T.clone().detach().cpu().numpy(),
                     c=cornea_style["c"],
                     linestyle=cornea_style["linestyle"],
                     alpha=cornea_style["alpha"],
@@ -445,7 +446,7 @@ class ImageVisualization(core_visualization.NodeVisualization):
         for single_piece in pieces:
             glyph = \
                 self.axes.plot(
-                    *torch.stack(single_piece).T.clone().detach().numpy(),
+                    *torch.stack(single_piece).T.clone().detach().cpu().numpy(),
                     c=limbus_style["c"],
                     linestyle=limbus_style["linestyle"],
                     **kwargs
@@ -496,7 +497,9 @@ class ImageVisualization(core_visualization.NodeVisualization):
                     self.subsystem.apply_occluder_inOther(
                         self.camera,
                         eyelids_inCamera[i],
-                        reference_point_inOther=torch.zeros(3)
+                        reference_point_inOther=torch.zeros(
+                            3, device=numeric.get_device()
+                        )
                 )
 
         # Remove points beyond the corneal bulge, if required.
@@ -508,7 +511,9 @@ class ImageVisualization(core_visualization.NodeVisualization):
                         self.camera,
                         eyelids_inCamera[i],
                         subsystem_index=self.subsystem_index,
-                        reference_point_inOther=torch.zeros(3)
+                        reference_point_inOther=torch.zeros(
+                            3, device=numeric.get_device()
+                        )
                 )
 
         eyelid_keys = ["upper eyelid", "lower eyelid"]
@@ -537,7 +542,7 @@ class ImageVisualization(core_visualization.NodeVisualization):
                     self.axes.plot(
                         *torch.stack(
                             eyelids_inPixels
-                        ).T.clone().detach().numpy(),
+                        ).T.clone().detach().cpu().numpy(),
                         c=eyelid_style_dict["c"],
                         linestyle=eyelid_style_dict["linestyle"],
                         label=eyelid_style_dict["label"],

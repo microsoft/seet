@@ -88,13 +88,15 @@ class EyelidsModel(core.Node):
         upper_vertical_angle_deg = \
             torch.tensor(
                 upper_parameters["vertical angle"],
-                requires_grad=requires_grad
+                requires_grad=requires_grad,
+                device=core.numeric.get_device()
             )
         self.upper_eyelid_to_eye_rotation_ratio = \
             -(
                 torch.tensor(
                     upper_parameters["vertical angle at 20 deg upward gaze"],
-                    requires_grad=requires_grad
+                    requires_grad=requires_grad,
+                    device=core.numeric.get_device()
                 ) - upper_vertical_angle_deg
             ) / 20  # This is 20 deg.
 
@@ -107,7 +109,7 @@ class EyelidsModel(core.Node):
         #
         upper_eyelids_plane_normal_inRotationPoint = \
             core.rotation_around_x(upper_vertical_angle_deg) @ \
-            torch.tensor([0.0, -1.0, 0.0])
+            torch.tensor([0.0, -1.0, 0.0], device=core.numeric.get_device())
 
         if "name" in upper_parameters.keys():
             name = upper_parameters["name"]
@@ -117,7 +119,7 @@ class EyelidsModel(core.Node):
         self.upper_eyelid = \
             primitives.Plane.create_from_origin_and_normal_inParent(
                 self,
-                torch.zeros(3),
+                torch.zeros(3, device=core.numeric.get_device()),
                 upper_eyelids_plane_normal_inRotationPoint,
                 name=name
             )
@@ -127,7 +129,8 @@ class EyelidsModel(core.Node):
         lower_vertical_angle_deg = \
             torch.tensor(
                 lower_parameters["vertical angle"],
-                requires_grad=requires_grad
+                requires_grad=requires_grad,
+                device=core.numeric.get_device()
             )
 
         # For the lower eyelid we rotate the plane so that a normal pointing up
@@ -135,7 +138,7 @@ class EyelidsModel(core.Node):
         # the plane be visible.
         lower_eyelids_plane_normal_inRotationPoint = \
             core.rotation_around_x(lower_vertical_angle_deg) @ \
-            torch.tensor([0.0, 1.0, 0.0])
+            torch.tensor([0.0, 1.0, 0.0], device=core.numeric.get_device())
 
         if "name" in lower_parameters.keys():
             name = lower_parameters["name"]
@@ -145,7 +148,7 @@ class EyelidsModel(core.Node):
         self.lower_eyelid = \
             primitives.Plane.create_from_origin_and_normal_inParent(
                 self,
-                torch.zeros(3),
+                torch.zeros(3, device=core.numeric.get_device()),
                 lower_eyelids_plane_normal_inRotationPoint,
                 name=name
             )

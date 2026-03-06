@@ -79,7 +79,8 @@ class LimbusModel(primitives.Circle):
 
         radius = \
             torch.tensor(
-                limbus_parameters["radius"], requires_grad=requires_grad
+                limbus_parameters["radius"], requires_grad=requires_grad,
+                device=core.numeric.get_device()
             )
 
         super().__init__(

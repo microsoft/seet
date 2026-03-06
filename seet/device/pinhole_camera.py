@@ -97,12 +97,14 @@ class PinholeCamera(normalized_camera.NormalizedCamera):
         focal_lengths = \
             torch.tensor(
                 pinhole_parameters["focal lengths"],
-                requires_grad=requires_grad
+                requires_grad=requires_grad,
+                device=core.numeric.get_device()
             )
         principal_point = \
             torch.tensor(
                 pinhole_parameters["principal point"],
-                requires_grad=requires_grad
+                requires_grad=requires_grad,
+                device=core.numeric.get_device()
             )
         # This create self.focal_lengths and self.principal_point.
         self.set_pinhole_intrinsics(focal_lengths, principal_point)
@@ -110,10 +112,11 @@ class PinholeCamera(normalized_camera.NormalizedCamera):
         self.resolution = \
             torch.tensor(
                 pinhole_parameters["resolution"],
-                requires_grad=False  # Number of pixels is fixed.
+                requires_grad=False,
+                device=core.numeric.get_device()
             )
 
-        self.lower_bounds = torch.tensor([-0.5, -0.5])
+        self.lower_bounds = torch.tensor([-0.5, -0.5], device=core.numeric.get_device())
         self.upper_bounds = self.resolution.clone() + self.lower_bounds
 
     def get_kwargs(self):
@@ -405,7 +408,7 @@ class PinholeCamera(normalized_camera.NormalizedCamera):
             otherwise.
         """
         if point_inCamera[-1] <= 0:
-            return torch.tensor(False)
+            return torch.tensor(False, device=point_inCamera.device)
 
         point_inImage = self.project_toImagePlane_fromCamera(point_inCamera)
         point_inPixels = self.get_point_inPixels(point_inImage)

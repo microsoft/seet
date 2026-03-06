@@ -193,7 +193,7 @@ class EyePoseCovariance():
         with open(parameter_file_name) as parameter_file_stream:
             covariance_dict = json.load(parameter_file_stream)
 
-        self.eye_shape_covariance = torch.tensor(covariance_dict["cov"])
+        self.eye_shape_covariance = torch.tensor(covariance_dict["cov"], device=core.numeric.get_device())
 
     def prep_glint_data(self):
         """Generate glint data and its derivatives.
@@ -318,7 +318,7 @@ class EyePoseCovariance():
                 self.derivative_calculator_pupil_lifting.get_num_parameters()
             num_limbus_params = \
                 self.derivative_calculator_limbus_lifting.get_num_parameters()
-            middle_right = torch.zeros(num_pupil_params, num_limbus_params)
+            middle_right = torch.zeros(num_pupil_params, num_limbus_params, device=core.numeric.get_device())
 
             # Keep growing...
             #
@@ -336,7 +336,7 @@ class EyePoseCovariance():
             num_pose_plus_pupil_angles = \
                 self.derivative_calculator_eye_pose.get_num_parameters() + \
                 self.derivative_calculator_pupil_lifting.get_num_parameters()
-            right = torch.zeros(num_pose_plus_pupil_angles, 0)
+            right = torch.zeros(num_pose_plus_pupil_angles, 0, device=core.numeric.get_device())
             bottom = right.T
 
         # Final assembly.
@@ -427,12 +427,12 @@ class EyePoseCovariance():
         num_glint_measurements = d2_F_d_w2_d_z5.shape[1]
 
         d2_F_d_w3_d_z2 = \
-            torch.zeros(num_pupil_lifting_angles, num_led_parameters)
+            torch.zeros(num_pupil_lifting_angles, num_led_parameters, device=core.numeric.get_device())
         d2_F_d_w3_d_z3 = d2_pupil_cost_d_angles_d_extrinsics
         d2_F_d_w3_d_z4 = d2_pupil_cost_d_angles_d_intrinsics
 
         d2_F_d_w3_d_z5 = \
-            torch.zeros(num_pupil_lifting_angles, num_glint_measurements)
+            torch.zeros(num_pupil_lifting_angles, num_glint_measurements, device=core.numeric.get_device())
         d2_F_d_w3_d_z6 = d2_pupil_cost_d_angles_d_pupil_measurements
 
         # Build a matrix without the optional components.
@@ -802,7 +802,7 @@ class EyePoseCovariance():
                 n, self.derivative_data.eye_pose_parameters.angles_deg
             )
         d_pupil_center_d_pose_and_dist = \
-            torch.hstack((d_n_d_angles * dist, torch.eye(3), n.view(3, 1)))
+            torch.hstack((d_n_d_angles * dist, torch.eye(3, device=core.numeric.get_device()), n.view(3, 1)))
 
         self.pupil_covariance_inUser = \
             self.compute_covariance_pupil_center_standalone(
@@ -894,9 +894,9 @@ class EyePoseCovariance():
         else:
             sig = pupil_covariance[2, 2]
 
-        thresholds_mm = torch.linspace(min_error_mm, max_error_mm, num_samples)
+        thresholds_mm = torch.linspace(min_error_mm, max_error_mm, num_samples, device=core.numeric.get_device())
         normalized_thresholds_mm = \
-            thresholds_mm / torch.sqrt(torch.tensor(2.0)) / sig
+            thresholds_mm / torch.sqrt(torch.tensor(2.0, device=core.numeric.get_device())) / sig
 
         return 1.0 - 1.0 * torch.special.erf(normalized_thresholds_mm)
 
@@ -945,11 +945,11 @@ class EyePoseCovariance():
         num_eye_pose = self.derivative_calculator_eye_pose.get_num_parameters()
         num_pupil_measurements = 2 * num_visible_pupil_points
 
-        d2_F3_d_w2_d_z2 = torch.zeros(num_eye_pose, num_led_parameters)
+        d2_F3_d_w2_d_z2 = torch.zeros(num_eye_pose, num_led_parameters, device=core.numeric.get_device())
         d2_F3_d_w2_d_z3 = d2_limbus_cost_d_eye_pose_d_extrinsics
         d2_F3_d_w2_d_z4 = d2_limbus_cost_d_eye_pose_d_intrinsics
-        d2_F3_d_w2_d_z5 = torch.zeros(num_eye_pose, num_glint_measurements)
-        d2_F3_d_w2_d_z6 = torch.zeros(num_eye_pose, num_pupil_measurements)
+        d2_F3_d_w2_d_z5 = torch.zeros(num_eye_pose, num_glint_measurements, device=core.numeric.get_device())
+        d2_F3_d_w2_d_z6 = torch.zeros(num_eye_pose, num_pupil_measurements, device=core.numeric.get_device())
 
         d2_F3_d_w2_d_data = \
             torch.hstack(
@@ -964,7 +964,7 @@ class EyePoseCovariance():
 
         # All of the d_w3 terms are zero.
         num_data = d2_F3_d_w2_d_data.shape[1]
-        d2_F3_d_w3_d_data = torch.zeros(num_visible_pupil_points, num_data)
+        d2_F3_d_w3_d_data = torch.zeros(num_visible_pupil_points, num_data, device=core.numeric.get_device())
         d2_F3_d_optim_d_data = \
             torch.vstack((d2_F3_d_w2_d_data, d2_F3_d_w3_d_data))
 
@@ -973,14 +973,14 @@ class EyePoseCovariance():
         num_limbus_lifting_angles = \
             self.derivative_calculator_limbus_lifting.get_num_parameters()
         d2_F3_d_w4_d_z2 = \
-            torch.zeros(num_limbus_lifting_angles, num_led_parameters)
+            torch.zeros(num_limbus_lifting_angles, num_led_parameters, device=core.numeric.get_device())
         d2_F3_d_w4_d_z3 = d2_limbus_cost_d_angles_d_extrinsics
         d2_F3_d_w4_d_z4 = d2_limbus_cost_d_angles_d_intrinsics
 
         d2_F3_d_w4_d_z5 = \
-            torch.zeros(num_limbus_lifting_angles, num_glint_measurements)
+            torch.zeros(num_limbus_lifting_angles, num_glint_measurements, device=core.numeric.get_device())
         d2_F3_d_w4_d_z6 = \
-            torch.zeros(num_limbus_lifting_angles, num_pupil_measurements)
+            torch.zeros(num_limbus_lifting_angles, num_pupil_measurements, device=core.numeric.get_device())
 
         d2_F3_d_w4_d_data = \
             torch.hstack(
@@ -998,7 +998,7 @@ class EyePoseCovariance():
         d2_F_d_w2_d_z7 = d2_limbus_cost_d_eye_pose_d_limbus_measurements
         num_limbus_measurements = d2_F_d_w2_d_z7.shape[1]
         d2_F_d_w3_d_z7 = \
-            torch.zeros(num_visible_pupil_points, num_limbus_measurements)
+            torch.zeros(num_visible_pupil_points, num_limbus_measurements, device=core.numeric.get_device())
         d2_F_d_w4_d_z7 = d2_limbus_cost_d_angles_d_limbus_measurements
         d2_F3_d_optim_d_z7 = \
             torch.vstack((d2_F_d_w2_d_z7, d2_F_d_w3_d_z7, d2_F_d_w4_d_z7))
@@ -1039,7 +1039,8 @@ class EyePoseCovariance():
             d2_F_d_w4_d_z1 = \
                 torch.zeros(
                     0,
-                    self.derivative_calculator_eye_shape.get_num_parameters()
+                    self.derivative_calculator_eye_shape.get_num_parameters(),
+                    device=core.numeric.get_device()
                 )
 
         return \

@@ -45,7 +45,7 @@ class LEDsVisualization(core_visualization.NodeVisualization):
         coordinates_inVisualizationNode = \
             self.node_object.get_coordinates_inOther(
                 self.visualization_node
-            ).clone().detach().numpy()
+            ).clone().detach().cpu().numpy()
         _, N = coordinates_inVisualizationNode.shape
         self.coordinates_inVisualizationNode = \
             coordinates_inVisualizationNode[:, list(range(N)) + [0, ]]

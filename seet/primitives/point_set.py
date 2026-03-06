@@ -82,7 +82,7 @@ class PointSet(core.Node):
         super().in_place_mirror()
 
         self.coordinates = \
-            torch.diag(torch.tensor([-1.0, 1.0, 1.0])) @ self.coordinates
+            torch.diag(torch.tensor([-1.0, 1.0, 1.0], device=self.coordinates.device)) @ self.coordinates
 
     def get_coordinates_inParent(self):
         """get_coordinates_inParent.

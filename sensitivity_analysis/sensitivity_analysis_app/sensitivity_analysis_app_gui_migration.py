@@ -17,7 +17,9 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, QSettings, Signal, QObject
 from PySide6.QtGui import QCloseEvent
 import sensitivity_analysis_app_utils
+import time
 import torch
+from seet.core import numeric
 
 
 class SensitivityAnalysisAPP(QMainWindow):
@@ -49,9 +51,13 @@ class SensitivityAnalysisAPP(QMainWindow):
 
     def _update_device(self, device_name):
         """Update the compute device for PyTorch operations."""
+        _t0 = time.perf_counter()
         if device_name == "cuda":
             if torch.cuda.is_available():
                 selected_device = torch.device('cuda')
+                # Force CUDA context initialization so we can measure it
+                torch.cuda.init()
+                torch.zeros(1, device='cuda')  # triggers full CUDA init
             else:
                 # Fall back to CPU if CUDA not available
                 selected_device = torch.device('cpu')
@@ -66,7 +72,10 @@ class SensitivityAnalysisAPP(QMainWindow):
             selected_device = torch.device('cpu')
 
         self.analysis_utils.device = selected_device
+        numeric.set_device(str(selected_device))
         self.settings.setValue("compute_device", device_name)
+        _t1 = time.perf_counter()
+        print(f"[PROFILE] _update_device('{device_name}') took {_t1 - _t0:.2f} s", flush=True)
 
         return selected_device
 
@@ -287,9 +296,12 @@ class SensitivityAnalysisAPP(QMainWindow):
             
             # Generate data using the generator
             print("Generate data using the generator", flush=True)
+            _gen_start = time.perf_counter()
             generator = self.analysis_utils.generate_data(
                 sampling_file, num_samples
             )
+            _gen_created = time.perf_counter()
+            print(f"[PROFILE] generate_data() generator created in {_gen_created - _gen_start:.2f} s", flush=True)
             # Approximate 40 measurements per sample (2 eyes, 20 "gaze" directions each)
             measure_count = num_samples * 40 
             sample_count = 0
@@ -297,10 +309,13 @@ class SensitivityAnalysisAPP(QMainWindow):
             print(f"Num count: {num_samples}", flush=True)
             
             try:
+                _step_start = time.perf_counter()
                 while True:
                     try:
                         sample_count = next(generator)
-                        print(f"Sample count: {sample_count}", flush=True)
+                        _step_elapsed = time.perf_counter() - _step_start
+                        print(f"Sample count: {sample_count}  [{_step_elapsed:.2f}s since prev step]", flush=True)
+                        _step_start = time.perf_counter()
                         # Update progress (rough estimate since we don't know
                         # total in advance)
                         if num_samples:
@@ -599,6 +614,10 @@ class SensitivityAnalysisAPP(QMainWindow):
                 return
                 
             # Compute covariances
+            # If GPU is available and selected, move precomputed Jacobians to
+            # GPU before the covariance computation phase (matrix algebra that
+            # can benefit from GPU for large sample counts).
+            self.analysis_utils.move_data_to_device()
             self.analysis_utils.compute_covariances()
             progress.setValue(60)
             QApplication.processEvents()

@@ -14,6 +14,7 @@ from seet.visualization.device_visualization \
     import device_visualization_configs
 import os
 import torch
+from seet.core import numeric
 
 
 class CameraVisualization(core_visualization.NodeVisualization):
@@ -66,7 +67,8 @@ class CameraVisualization(core_visualization.NodeVisualization):
                     [+1.0, 1.0, 1.0],  # Bottom right.
                     [-1.0, 1.0, 1.0],  # Bottom left.
                     [-1.0, -1.0, 1.0],  # Back to top left.
-                ]
+                ],
+                device=numeric.get_device()
             ).T * self.scale_mm
 
         transform_toVisualizationNode_fromCamera = \
@@ -77,7 +79,7 @@ class CameraVisualization(core_visualization.NodeVisualization):
         self.glyph_inRoot = \
             transform_toVisualizationNode_fromCamera.transform(
                 glyph_inCamera
-            ).clone().detach().numpy()
+            ).clone().detach().cpu().numpy()
 
     def visualize(self):
         # Add wireframe.

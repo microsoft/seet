@@ -51,24 +51,12 @@ def generate_data_for_sensitivity_analysis(
         simulated users direct their gaze.
 
         NOTE ON GPU USAGE:
-        The Jacobian generation phase is intentionally run on CPU regardless of
-        the ``device`` parameter. This is because:
-
-        1. Each sample creates a unique autograd computation graph (different
-           scenes have different numbers of visible glints/pupils due to
-           occlusion), so graphs cannot be batched across samples.
-
-        2. The individual tensors are tiny (e.g. 2×5 per-glint Jacobian, ~20×20
-           Hessians), far too small for GPU parallelism to overcome kernel-
-           launch overhead.
-
-        3. There is no mechanism to ``.to(device)`` an entire SceneModel tree
-           without breaking the autograd graph, so switching mid-computation
-           causes implicit CPU↔GPU transfers that make things even slower.
-
-        The ``device`` parameter is accepted for forward-compatibility; a future
-        batched architecture that pads variable-size features to a fixed max and
-        vectorises the forward model across N scenes could benefit from GPU.
+        When ``device`` is set to a CUDA device, all tensor operations
+        (scene sampling, autograd Jacobian computation, etc.) will run on GPU.
+        Note that for small sample counts the GPU kernel-launch overhead may
+        outweigh the parallelism benefit. CPU is generally faster for fewer
+        than ~100 samples due to tiny per-sample tensors (2×5 Jacobians,
+        3×3 matrices, etc.).
 
         Args:
             scene_sampler (SceneSampler): sampler for eye-tracking scenes.
@@ -347,17 +335,9 @@ class SensitivityAnalysisAppUtils():
         self.data_dictionary = data_dictionary
 
     def generate_data(self, input_file_name, num_samples=None):
-        # -------------------------------------------------------------------
-        # Jacobian generation ALWAYS runs on CPU.  See the docstring of
-        # generate_data_for_sensitivity_analysis() for the rationale.
-        # We temporarily switch numeric to CPU, generate the Jacobians, then
-        # restore the original device setting.
-        # -------------------------------------------------------------------
-        original_device_str = str(numeric.get_device())
-        if original_device_str != "cpu":
-            print(f"[INFO] Switching to CPU for Jacobian generation "
-                  f"(original device: {original_device_str})", flush=True)
-            numeric.set_device("cpu")
+        # Use whatever device the user selected (cpu or cuda).
+        current_device_str = str(numeric.get_device())
+        current_device = torch.device(current_device_str)
 
         _t0 = time.perf_counter()
         scene_sampler = \
@@ -367,7 +347,8 @@ class SensitivityAnalysisAppUtils():
                 requires_grad=True
             )
         _t1 = time.perf_counter()
-        print(f"[PROFILE] SceneSampler created in {_t1 - _t0:.2f} s  (on CPU)", flush=True)
+        print(f"[PROFILE] SceneSampler created in {_t1 - _t0:.2f} s  "
+              f"(on {current_device_str})", flush=True)
 
         # The generation of data for sensitivity analysis yields the sample
         # number that has been processed, and after all samples are processed
@@ -375,7 +356,7 @@ class SensitivityAnalysisAppUtils():
         # the yielding, the output of the method is a generator, that is best
         # used inside a loop.
         generator = generate_data_for_sensitivity_analysis(
-            scene_sampler=scene_sampler, device=torch.device("cpu")
+            scene_sampler=scene_sampler, device=current_device
         )
         while True:
             try:
@@ -393,11 +374,6 @@ class SensitivityAnalysisAppUtils():
                     pose_indices, \
                     pupil_center_derivatives = data_container.value
                 break
-
-        # Restore the original device now that Jacobians are done.
-        if original_device_str != "cpu":
-            numeric.set_device(original_device_str)
-            print(f"[INFO] Restored device to {original_device_str}", flush=True)
 
         self.data_dictionary = \
             {

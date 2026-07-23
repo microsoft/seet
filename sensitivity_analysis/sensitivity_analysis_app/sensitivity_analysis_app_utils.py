@@ -11,6 +11,8 @@ import os
 import pickle
 import sys
 import torch
+import concurrent.futures
+import multiprocessing
 
 import matplotlib as mpl
 import matplotlib.pyplot as plt
@@ -258,6 +260,227 @@ def generate_data_for_sensitivity_analysis(
             d_pose_d_data_indices, \
             d_pupil_center_d_pose_and_dist
 
+
+def _process_single_sample(args):
+    """Worker function to process a single scene sample.
+
+    This function is designed to be called in a separate process via
+    multiprocessing. It processes one scene sample and returns the
+    derivative data for that sample.
+
+    Args:
+        args: tuple of (et_scene, calib_list_deg, pose_list_deg,
+              num_shape_params, num_pose_params)
+
+    Returns:
+        tuple: (d_shape_scene, d_shape_indices_scene,
+                d_pose_scene, d_pose_indices_scene,
+                d_pupil_center_scene)
+    """
+    et_scene, calib_list_deg, pose_list_deg, \
+        num_shape_params, num_pose_params = args
+
+    from sensitivity_analysis import (
+        DataWrapper,
+        EyePoseCovariance,
+        EyePoseDerivatives,
+        EyeShapeCovariance,
+        EyeShapeDerivatives
+    )
+
+    derivative_data = DataWrapper(et_scene)
+
+    d_shape_d_data_scene = []
+    d_shape_d_data_scene_indices = []
+    d_pose_d_data_scene = []
+    d_pose_d_data_scene_indices = []
+    d_pupil_center_d_pose_and_dist_scene = []
+
+    num_subsystems = len(et_scene.device.subsystems)
+    for subsystem_idx in range(num_subsystems):
+        derivative_data.set_eye_and_subsystem(index=subsystem_idx)
+        shape_cov_calc = EyeShapeCovariance(derivative_data)
+        shape_cov_calc.set_list_of_gaze_angles(calib_list_deg)
+
+        d_optim_d_data = shape_cov_calc.compute_d_optim_d_data()
+        d_optim_d_data_indices = \
+            shape_cov_calc.compute_d_optim_d_data_indices()
+
+        d_shape_d_data_scene = \
+            d_shape_d_data_scene + \
+            [d_optim_d_data[:num_shape_params, :], ]
+
+        d_shape_d_data_scene_indices = \
+            d_shape_d_data_scene_indices + [d_optim_d_data_indices, ]
+
+        d_pose_d_data_subsystem = []
+        d_pose_d_data_subsystem_indices = []
+        d_pupil_center_d_pose_and_dist_subsystem = []
+        for pose_deg in pose_list_deg:
+            derivative_data.rotate_eye(pose_deg)
+
+            pose_cov_calc = EyePoseCovariance(derivative_data)
+
+            d_optim_d_data = pose_cov_calc.compute_d_optim_d_data()
+            d_optim_d_data_indices = \
+                pose_cov_calc.compute_d_optim_d_data_indices()
+
+            d_pose_d_data_subsystem = \
+                d_pose_d_data_subsystem + \
+                [d_optim_d_data[:num_pose_params, :], ]
+
+            d_pose_d_data_subsystem_indices = \
+                d_pose_d_data_subsystem_indices + \
+                [d_optim_d_data_indices, ]
+
+            eye = derivative_data.eye
+            n = eye.get_gaze_direction_inParent()
+            d_n_d_angles = \
+                numeric.compute_auto_jacobian_from_tensors(
+                    n, derivative_data.eye_pose_parameters.angles_deg
+                )
+
+            dist = eye.distance_from_rotation_center_to_pupil_plane
+            d_pupil_d_pose_and_dist_ = \
+                torch.hstack(
+                    (d_n_d_angles * dist, torch.eye(3), n.view(3, 1))
+                )
+
+            d_pupil_center_d_pose_and_dist_subsystem = \
+                d_pupil_center_d_pose_and_dist_subsystem + \
+                [d_pupil_d_pose_and_dist_, ]
+
+            derivative_data.unrotate_eye(pose_deg)
+
+        d_pose_d_data_scene = \
+            d_pose_d_data_scene + [d_pose_d_data_subsystem, ]
+        d_pose_d_data_scene_indices = \
+            d_pose_d_data_scene_indices + \
+            [d_pose_d_data_subsystem_indices, ]
+        d_pupil_center_d_pose_and_dist_scene = \
+            d_pupil_center_d_pose_and_dist_scene + \
+            [d_pupil_center_d_pose_and_dist_subsystem, ]
+
+    return (
+        d_shape_d_data_scene,
+        d_shape_d_data_scene_indices,
+        d_pose_d_data_scene,
+        d_pose_d_data_scene_indices,
+        d_pupil_center_d_pose_and_dist_scene
+    )
+
+
+def generate_data_for_sensitivity_analysis_parallel(
+        scene_sampler,
+        calib_grid=[3, 3],
+        pose_grid=[5, 4],
+        device=None,
+        max_workers=None
+    ):
+    """Generate data for sensitivity analysis using parallel processing.
+
+    Same as generate_data_for_sensitivity_analysis but processes scene
+    samples in parallel across multiple CPU cores. Each scene sample is
+    independent and can be processed without shared state.
+
+    Args:
+        scene_sampler (SceneSampler): sampler for eye-tracking scenes.
+
+        calib_grid (list, optional): number of horizontal and vertical grid
+        points for eye-shape calibration. Defaults to [3, 3].
+
+        pose_grid (list, optional): number of horizontal and vertical grid
+        points for eye-pose estimation. Defaults to [5, 4].
+
+        device (torch.device, optional): device for computations (currently
+        only CPU is supported). Defaults to None (CPU).
+
+        max_workers (int, optional): maximum number of parallel workers.
+        Defaults to None (uses number of CPU cores).
+
+    Returns:
+        Same as generate_data_for_sensitivity_analysis.
+    """
+    from sensitivity_analysis import (
+        EyePoseDerivatives,
+        EyeShapeDerivatives
+    )
+
+    num_shape_params = EyeShapeDerivatives.get_num_parameters()
+    num_pose_params = EyePoseDerivatives.get_num_parameters()
+
+    fov_deg = scene_sampler.scene.device.display_fov / 2
+    calib_list_deg = \
+        [
+            torch.tensor((h.item(), v.item()))
+            for h in torch.linspace(-fov_deg[0], fov_deg[0], calib_grid[0])
+            for v in torch.linspace(-fov_deg[1], fov_deg[1], calib_grid[1])
+        ]
+
+    pose_list_deg = \
+        [
+            torch.tensor((h.item(), v.item()))
+            for h in torch.linspace(-fov_deg[0], fov_deg[0], pose_grid[0])
+            for v in torch.linspace(-fov_deg[1], fov_deg[1], pose_grid[1])
+        ]
+
+    # Pre-generate all scene samples so they can be dispatched to workers.
+    all_scenes = list(scene_sampler.generate_samples())
+    num_samples = len(all_scenes)
+
+    if max_workers is None:
+        max_workers = min(multiprocessing.cpu_count(), num_samples)
+
+    # Prepare arguments for each worker
+    worker_args = [
+        (scene, calib_list_deg, pose_list_deg,
+         num_shape_params, num_pose_params)
+        for scene in all_scenes
+    ]
+
+    # Process samples in parallel
+    d_shape_d_data = []
+    d_shape_d_data_indices = []
+    d_pose_d_data = []
+    d_pose_d_data_indices = []
+    d_pupil_center_d_pose_and_dist = []
+
+    with concurrent.futures.ProcessPoolExecutor(
+        max_workers=max_workers
+    ) as executor:
+        futures = {
+            executor.submit(_process_single_sample, args): idx
+            for idx, args in enumerate(worker_args)
+        }
+
+        # Collect results in submission order
+        results = [None] * num_samples
+        completed = 0
+        for future in concurrent.futures.as_completed(futures):
+            idx = futures[future]
+            results[idx] = future.result()
+            completed += 1
+            yield completed  # Progress update
+
+    # Assemble results in order
+    for result in results:
+        shape_scene, shape_indices_scene, pose_scene, \
+            pose_indices_scene, pupil_center_scene = result
+
+        d_shape_d_data.append(shape_scene)
+        d_shape_d_data_indices.append(shape_indices_scene)
+        d_pose_d_data.append(pose_scene)
+        d_pose_d_data_indices.append(pose_indices_scene)
+        d_pupil_center_d_pose_and_dist.append(pupil_center_scene)
+
+    return \
+        d_shape_d_data, \
+        d_shape_d_data_indices, \
+        d_pose_d_data, \
+        d_pose_d_data_indices, \
+        d_pupil_center_d_pose_and_dist
+
+
 class SensitivityAnalysisAppUtils():
     def __init__(self, device: str | torch.device | None =None):
         self.data_dictionary = None
@@ -303,6 +526,56 @@ class SensitivityAnalysisAppUtils():
                 # Once the generator stops iterating, the stop iterator
                 # container will hold the derivatives (the return value of the
                 # method) in its value.
+                shape_derivatives, \
+                    shape_indices, \
+                    pose_derivatives, \
+                    pose_indices, \
+                    pupil_center_derivatives = data_container.value
+                break
+
+        self.data_dictionary = \
+            {
+                "shape derivatives": shape_derivatives,
+                "shape indices": shape_indices,
+                "pose derivatives": pose_derivatives,
+                "pose indices": pose_indices,
+                "pupil center derivatives": pupil_center_derivatives
+            }
+
+    def generate_data_parallel(
+        self, input_file_name, num_samples=None, max_workers=None
+    ):
+        """Generate sensitivity data using parallel processing.
+
+        Same as generate_data but processes scene samples across multiple
+        CPU cores. Each scene sample is independent and processed in a
+        separate process.
+
+        Args:
+            input_file_name (str): path to scene sampler parameter file.
+            num_samples (int, optional): number of samples to generate.
+            max_workers (int, optional): number of parallel workers.
+                Defaults to number of CPU cores.
+
+        Yields:
+            int: number of completed samples (for progress tracking).
+        """
+        scene_sampler = \
+            SceneSampler(
+                num_samples=num_samples,
+                parameter_file_name=input_file_name,
+                requires_grad=True
+            )
+
+        generator = generate_data_for_sensitivity_analysis_parallel(
+            scene_sampler=scene_sampler,
+            device=self.device,
+            max_workers=max_workers
+        )
+        while True:
+            try:
+                yield next(generator)
+            except StopIteration as data_container:
                 shape_derivatives, \
                     shape_indices, \
                     pose_derivatives, \

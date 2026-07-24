@@ -545,15 +545,29 @@ def _process_sample_from_config(args):
             [d_pupil_center_d_pose_and_dist_subsystem, ]
 
     elapsed = time.perf_counter() - worker_start
-    print(f"[worker seed={sample_seed}] Done in {elapsed:.1f}s", flush=True)
+    print(f"[worker seed={sample_seed}] Done in {elapsed:.1f}s. "
+          f"Detaching result tensors...", flush=True)
 
-    return (
+    # Detach all result tensors so they can be pickled back to main process.
+    # The autograd graph is no longer needed after derivative computation.
+    def _detach_results(obj):
+        if isinstance(obj, torch.Tensor):
+            return obj.detach()
+        elif isinstance(obj, list):
+            return [_detach_results(item) for item in obj]
+        elif isinstance(obj, tuple):
+            return tuple(_detach_results(item) for item in obj)
+        elif isinstance(obj, dict):
+            return {k: _detach_results(v) for k, v in obj.items()}
+        return obj
+
+    return _detach_results((
         d_shape_d_data_scene,
         d_shape_d_data_scene_indices,
         d_pose_d_data_scene,
         d_pose_d_data_scene_indices,
         d_pupil_center_d_pose_and_dist_scene
-    )
+    ))
 
 
 def generate_data_for_sensitivity_analysis_parallel(

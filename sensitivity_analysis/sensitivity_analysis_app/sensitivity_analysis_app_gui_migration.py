@@ -285,13 +285,23 @@ class SensitivityAnalysisAPP(QMainWindow):
             progress.setValue(0)
             progress.show()
             
-            # Generate data using the generator (parallel for speed)
-            print("Generate data using the generator", flush=True)
-            generator = self.analysis_utils.generate_data_parallel(
-                sampling_file, num_samples
-            )
-            # Parallel mode yields once per completed sample
-            measure_count = num_samples
+            # Generate data using the generator
+            use_parallel = self.parallel_checkbox.isChecked()
+            self.settings.setValue("-parallel-", "true" if use_parallel else "false")
+            print(f"Generate data (parallel={use_parallel})", flush=True)
+
+            if use_parallel:
+                generator = self.analysis_utils.generate_data_parallel(
+                    sampling_file, num_samples
+                )
+                # Parallel mode yields once per completed sample
+                measure_count = num_samples
+            else:
+                generator = self.analysis_utils.generate_data(
+                    sampling_file, num_samples
+                )
+                # Sequential mode yields ~40 times per sample
+                measure_count = num_samples * 40
             sample_count = 0
 
             print(f"Num count: {num_samples}", flush=True)
@@ -698,6 +708,19 @@ class SensitivityAnalysisAPP(QMainWindow):
         device_row.addWidget(self.device_combo)
         device_row.addStretch()
 
+        # Row 2b: Parallel processing toggle
+        parallel_row = QHBoxLayout()
+        parallel_label = QLabel("Parallel processing:")
+        parallel_label.setMinimumWidth(150)
+        self.parallel_checkbox = QCheckBox("Enable (uses all CPU cores)")
+        self.parallel_checkbox.setObjectName("-PARALLEL-")
+        self.parallel_checkbox.setChecked(
+            self.settings.value("-parallel-", "true") == "true"
+        )
+        parallel_row.addWidget(parallel_label)
+        parallel_row.addWidget(self.parallel_checkbox)
+        parallel_row.addStretch()
+
 
         # Row 3: Sampling parameters file
         sampling_row = QHBoxLayout()
@@ -727,6 +750,7 @@ class SensitivityAnalysisAPP(QMainWindow):
         
         generate_layout.addLayout(samples_row)
         generate_layout.addLayout(device_row)
+        generate_layout.addLayout(parallel_row)
         generate_layout.addLayout(sampling_row)
         generate_derivatives_frame.setLayout(generate_layout)
         #######################################################################

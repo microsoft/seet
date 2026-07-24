@@ -55,16 +55,23 @@ class CameraExtrinsicsDerivatives(basic_derivatives.BasicDerivatives):
             location.
         """
 
-        d_x_d_axis_angle_rad, d_x_d_translation_mm = \
-            core.compute_auto_jacobian_multi_input(
-                x,
-                [
-                    self.camera_extrinsics.axis_angle,
-                    self.camera_extrinsics.translation,
-                ]
-            )
-        # d_x/d_(angle_rad) = d_x/d_(angle_mrad / 1000)
-        #                   = 1000 * d_x/d_(angle_mrad)
+        if core.perf_flags.USE_BATCHED_JACOBIAN:
+            d_x_d_axis_angle_rad, d_x_d_translation_mm = \
+                core.compute_auto_jacobian_multi_input(
+                    x,
+                    [
+                        self.camera_extrinsics.axis_angle,
+                        self.camera_extrinsics.translation,
+                    ]
+                )
+        else:
+            d_x_d_axis_angle_rad = \
+                core.compute_auto_jacobian_from_tensors(
+                    x, self.camera_extrinsics.axis_angle)
+            d_x_d_translation_mm = \
+                core.compute_auto_jacobian_from_tensors(
+                    x, self.camera_extrinsics.translation)
+
         d_x_d_axis_angle_mrad = d_x_d_axis_angle_rad / 1000
 
         d_x_d_parameters = \

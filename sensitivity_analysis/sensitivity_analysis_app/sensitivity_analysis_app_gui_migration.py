@@ -285,10 +285,20 @@ class SensitivityAnalysisAPP(QMainWindow):
             progress.setValue(0)
             progress.show()
             
+            # Set batched Jacobian flag before generating data
+            from seet.core import perf_flags
+            use_batched = self.batched_jacobian_checkbox.isChecked()
+            self.settings.setValue(
+                "-batched jacobian-",
+                "true" if use_batched else "false"
+            )
+            perf_flags.USE_BATCHED_JACOBIAN = use_batched
+
             # Generate data using the generator
             use_parallel = self.parallel_checkbox.isChecked()
             self.settings.setValue("-parallel-", "true" if use_parallel else "false")
-            print(f"Generate data (parallel={use_parallel})", flush=True)
+            print(f"Generate data (parallel={use_parallel}, "
+                  f"batched_jacobian={use_batched})", flush=True)
 
             if use_parallel:
                 generator = self.analysis_utils.generate_data_parallel(
@@ -721,6 +731,21 @@ class SensitivityAnalysisAPP(QMainWindow):
         parallel_row.addWidget(self.parallel_checkbox)
         parallel_row.addStretch()
 
+        # Row 2c: Batched Jacobian optimization toggle
+        batched_row = QHBoxLayout()
+        batched_label = QLabel("Batched Jacobian:")
+        batched_label.setMinimumWidth(150)
+        self.batched_jacobian_checkbox = QCheckBox(
+            "Enable (fewer autograd passes)"
+        )
+        self.batched_jacobian_checkbox.setObjectName("-BATCHEDJACOBIAN-")
+        self.batched_jacobian_checkbox.setChecked(
+            self.settings.value("-batched jacobian-", "true") == "true"
+        )
+        batched_row.addWidget(batched_label)
+        batched_row.addWidget(self.batched_jacobian_checkbox)
+        batched_row.addStretch()
+
 
         # Row 3: Sampling parameters file
         sampling_row = QHBoxLayout()
@@ -751,6 +776,7 @@ class SensitivityAnalysisAPP(QMainWindow):
         generate_layout.addLayout(samples_row)
         generate_layout.addLayout(device_row)
         generate_layout.addLayout(parallel_row)
+        generate_layout.addLayout(batched_row)
         generate_layout.addLayout(sampling_row)
         generate_derivatives_frame.setLayout(generate_layout)
         #######################################################################

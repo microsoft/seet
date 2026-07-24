@@ -13,3 +13,4 @@ from .numeric import DTYPE, NUMPY_DTYPE, T0, T1, TPI, TETA, EPS, DPLACES, \
     compute_auto_jacobian_multi_input, \
     compute_numeric_jacobian_from_tensors, \
     alt_compute_auto_jacobian_from_tensors, poly_solver
+from . import perf_flags

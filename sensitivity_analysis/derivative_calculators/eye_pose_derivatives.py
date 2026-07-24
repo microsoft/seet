@@ -51,13 +51,21 @@ class EyePoseDerivatives(basic_derivatives.BasicDerivatives):
             of the measurement x with respect to the eye-pose parameters.
         """
 
-        d_x_d_rotation_deg, d_x_d_translation_mm = \
-            core.compute_auto_jacobian_multi_input(
-                x,
-                [
-                    self.eye_pose_parameters.angles_deg,
-                    self.eye_pose_parameters.translation,
-                ]
-            )
+        if core.perf_flags.USE_BATCHED_JACOBIAN:
+            d_x_d_rotation_deg, d_x_d_translation_mm = \
+                core.compute_auto_jacobian_multi_input(
+                    x,
+                    [
+                        self.eye_pose_parameters.angles_deg,
+                        self.eye_pose_parameters.translation,
+                    ]
+                )
+        else:
+            d_x_d_rotation_deg = \
+                core.compute_auto_jacobian_from_tensors(
+                    x, self.eye_pose_parameters.angles_deg)
+            d_x_d_translation_mm = \
+                core.compute_auto_jacobian_from_tensors(
+                    x, self.eye_pose_parameters.translation)
 
         return torch.hstack((d_x_d_rotation_deg, d_x_d_translation_mm))

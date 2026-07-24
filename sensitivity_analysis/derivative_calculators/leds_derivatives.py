@@ -141,11 +141,17 @@ class LEDLocationsDerivatives(basic_derivatives.BasicDerivatives):
                 # Some glints are not visible
                 continue
 
-            d_rotation, d_translation = \
-                core.compute_auto_jacobian_multi_input(
-                    single_glint_inPixels,
-                    [self.joint_axis_angle, self.joint_translation]
-                )
+            if core.perf_flags.USE_BATCHED_JACOBIAN:
+                d_rotation, d_translation = \
+                    core.compute_auto_jacobian_multi_input(
+                        single_glint_inPixels,
+                        [self.joint_axis_angle, self.joint_translation]
+                    )
+            else:
+                d_rotation = core.compute_auto_jacobian_from_tensors(
+                    single_glint_inPixels, self.joint_axis_angle)
+                d_translation = core.compute_auto_jacobian_from_tensors(
+                    single_glint_inPixels, self.joint_translation)
 
             d_glints_d_leds_transformation = \
                 d_glints_d_leds_transformation + \

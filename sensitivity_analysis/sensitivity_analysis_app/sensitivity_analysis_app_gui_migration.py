@@ -285,13 +285,13 @@ class SensitivityAnalysisAPP(QMainWindow):
             progress.setValue(0)
             progress.show()
             
-            # Generate data using the generator
+            # Generate data using the generator (parallel for speed)
             print("Generate data using the generator", flush=True)
-            generator = self.analysis_utils.generate_data(
+            generator = self.analysis_utils.generate_data_parallel(
                 sampling_file, num_samples
             )
-            # Approximate 40 measurements per sample (2 eyes, 20 "gaze" directions each)
-            measure_count = num_samples * 40 
+            # Parallel mode yields once per completed sample
+            measure_count = num_samples
             sample_count = 0
 
             print(f"Num count: {num_samples}", flush=True)

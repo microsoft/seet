@@ -203,6 +203,58 @@ def compute_auto_jacobian_from_tensors(y, x, create_graph=False):
     return dy_dx[0].view(y_shape + x_shape)
 
 
+def compute_auto_jacobian_multi_input(y, inputs, create_graph=False):
+    """Compute Jacobian of y with respect to multiple input tensors at once.
+
+    This is significantly faster than calling compute_auto_jacobian_from_tensors
+    multiple times with the same y but different x, because it performs only
+    ONE set of backward passes instead of N separate sets.
+
+    Parameters
+    ----------
+    y : torch.Tensor
+        Torch tensor with shape y_shape = (Y1, Y2, ..., YM)
+    inputs : list of torch.Tensor
+        List of input tensors, each with arbitrary shape.
+    create_graph : bool, default=False
+        If true, create computation graph of result.
+
+    Returns
+    -------
+    list of torch.Tensor
+        List of Jacobian tensors, one per input. Each has shape
+        y_shape + x_i_shape.
+    """
+    if len(inputs) == 0:
+        return []
+
+    device = y.device
+    M = y.numel()
+    y_shape = list(y.shape)
+
+    basis = torch.eye(M, dtype=y.dtype, device=device).reshape([M, ] + y_shape)
+    grads = torch.autograd.grad(
+        outputs=y,
+        inputs=inputs,
+        grad_outputs=(basis,),
+        retain_graph=True,
+        create_graph=create_graph,
+        allow_unused=True,
+        is_grads_batched=True)
+
+    results = []
+    for i, x in enumerate(inputs):
+        x_shape = list(x.shape)
+        if grads[i] is None:
+            results.append(
+                torch.zeros(y_shape + x_shape, dtype=y.dtype, device=device)
+            )
+        else:
+            results.append(grads[i].view(y_shape + x_shape))
+
+    return results
+
+
 def poly_solver(p, force_real=True, tol=TEPS * 10) -> torch.Tensor:
     """poly_solver.
 

@@ -77,109 +77,74 @@ class EyeShapeDerivatives(basic_derivatives.BasicDerivatives):
         """
 
         if x_name.lower() == "pupil":
-            # Derivative with respect to distance from rotation center to
-            # cornea apex.
+            # Compute all pupil-relevant derivatives in one backward pass.
+            d_x_d_cornea_center, \
+                d_x_d_pupil_plane, \
+                d_x_d_shape_parameters, \
+                d_x_d_refractive_index, \
+                d_x_d_pupil_radius = \
+                core.compute_auto_jacobian_multi_input(
+                    x,
+                    [
+                        self.distance_from_rotation_center_to_cornea_center,
+                        self.distance_from_rotation_center_to_pupil_plane,
+                        self.eye_shape_parameters.shape_parameters,
+                        self.refractive_index,
+                        self.pupil_radius,
+                    ]
+                )
             d_x_d_dist_from_rot_center_to_cornea_center = \
-                core.compute_auto_jacobian_from_tensors(
-                    x,
-                    self.distance_from_rotation_center_to_cornea_center
-                ).view((2, 1))
-
-            # Derivative with respect to distance from rotation center to pupil
-            # plane.
+                d_x_d_cornea_center.view((2, 1))
             d_x_d_dist_from_rot_center_to_pupil_plane = \
-                core.compute_auto_jacobian_from_tensors(
-                    x,
-                    self.distance_from_rotation_center_to_pupil_plane
-                ).view((2, 1))
-
-            # Limbus plane does not influence pupil.
+                d_x_d_pupil_plane.view((2, 1))
             d_x_d_dist_from_rot_center_to_limbus_plane = \
                 torch.zeros(2, 1)
-
-            # Derivative with respect to cornea shape parameters.
-            d_x_d_shape_parameters = \
-                core.compute_auto_jacobian_from_tensors(
-                    x,
-                    self.eye_shape_parameters.shape_parameters
-                )
-
-            # Derivative with respect to cornea refractive index.
-            d_x_d_refractive_index = \
-                core.compute_auto_jacobian_from_tensors(
-                    x, self.refractive_index
-                ).view((2, 1))
-
-            # Derivative with respect to pupil radius in 3D has already been
-            # computed
-            d_x_d_pupil_radius = \
-                core.compute_auto_jacobian_from_tensors(
-                    x, self.pupil_radius
-                ).view((2, 1))
-
-            # Limbus radius does not influence pupil.
+            d_x_d_refractive_index = d_x_d_refractive_index.view((2, 1))
+            d_x_d_pupil_radius = d_x_d_pupil_radius.view((2, 1))
             d_x_d_limbus_radius = torch.zeros(2, 1)
 
         elif x_name.lower() == "limbus":
-            # Derivative with respect to distance from rotation center to
-            # cornea center.
+            # Compute all limbus-relevant derivatives in one backward pass.
+            d_x_d_cornea_center, \
+                d_x_d_limbus_plane, \
+                d_x_d_limbus_radius_raw = \
+                core.compute_auto_jacobian_multi_input(
+                    x,
+                    [
+                        self.distance_from_rotation_center_to_cornea_center,
+                        self.distance_from_rotation_center_to_limbus_plane,
+                        self.limbus_radius,
+                    ]
+                )
             d_x_d_dist_from_rot_center_to_cornea_center = \
-                core.compute_auto_jacobian_from_tensors(
-                    x, self.distance_from_rotation_center_to_cornea_center
-                ).view((2, 1))
-
-            # Pupil plane does not influence limbus.
+                d_x_d_cornea_center.view((2, 1))
             d_x_d_dist_from_rot_center_to_pupil_plane = \
                 torch.zeros(2, 1)
-
-            # Derivative with respect to distance from rotation center to
-            # limbus plane.
             d_x_d_dist_from_rot_center_to_limbus_plane = \
-                core.compute_auto_jacobian_from_tensors(
-                    x, self.distance_from_rotation_center_to_limbus_plane
-                ).view((2, 1))
-
-            # Shape parameters to not influence limbus
+                d_x_d_limbus_plane.view((2, 1))
             d_x_d_shape_parameters = torch.zeros(2, 3)
-
-            # Refractive index does not influence limbus.
             d_x_d_refractive_index = torch.zeros(2, 1)
-
-            # Pupil radius does not influence limbus.
             d_x_d_pupil_radius = torch.zeros(2, 1)
-
-            # Derivative with respect to limbus radius in 3D already computed.
-            d_x_d_limbus_radius = \
-                core.compute_auto_jacobian_from_tensors(
-                    x, self.limbus_radius
-                ).view((2, 1))
+            d_x_d_limbus_radius = d_x_d_limbus_radius_raw.view((2, 1))
 
         else:
+            # Glints: compute all relevant derivatives in one backward pass.
+            d_x_d_cornea_center, d_x_d_shape_parameters = \
+                core.compute_auto_jacobian_multi_input(
+                    x,
+                    [
+                        self.distance_from_rotation_center_to_cornea_center,
+                        self.shape_parameters,
+                    ]
+                )
             d_x_d_dist_from_rot_center_to_cornea_center = \
-                core.compute_auto_jacobian_from_tensors(
-                    x, self.distance_from_rotation_center_to_cornea_center
-                ).view((2, 1))
-
-            # Pupil plane does not influence glints.
+                d_x_d_cornea_center.view((2, 1))
             d_x_d_dist_from_rot_center_to_pupil_plane = \
                 torch.zeros(2, 1)
-
-            # Limbus plane does not influence glints.
             d_x_d_dist_from_rot_center_to_limbus_plane = \
                 torch.zeros(2, 1)
-
-            d_x_d_shape_parameters = \
-                core.compute_auto_jacobian_from_tensors(
-                    x, self.shape_parameters
-                )
-
-            # Refractive index does not influence glints.
             d_x_d_refractive_index = torch.zeros(2, 1)
-
-            # Pupil radius does not influence glints.
             d_x_d_pupil_radius = torch.zeros(2, 1)
-
-            # Limbus radius does not influence glints.
             d_x_d_limbus_radius = torch.zeros(2, 1)
 
         # Units of the parameters with respect to which derivatives were

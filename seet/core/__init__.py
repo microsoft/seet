@@ -10,5 +10,6 @@ from .node import Node
 from .numeric import DTYPE, NUMPY_DTYPE, T0, T1, TPI, TETA, EPS, DPLACES, \
     TEPS, UNIT_CUBE_ROOT, deg_to_rad, rad_to_deg, stack_tensors, \
     compute_auto_jacobian_from_tensors, \
+    compute_auto_jacobian_multi_input, \
     compute_numeric_jacobian_from_tensors, \
     alt_compute_auto_jacobian_from_tensors, poly_solver

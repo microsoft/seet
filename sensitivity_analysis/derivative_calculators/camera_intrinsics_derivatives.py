@@ -65,23 +65,18 @@ class CameraIntrinsicsDerivatives(basic_derivatives.BasicDerivatives):
             (1, 9) if the measurement is a pupil or limbus point.
         """
 
-        d_x_d_focal_lengths_pix = \
-            core.compute_auto_jacobian_from_tensors(
-                x, self.camera_intrinsics.focal_lengths)
-
-        d_x_d_principal_point_pix = \
-            core.compute_auto_jacobian_from_tensors(
-                x, self.camera_intrinsics.principal_point
-            )
-
-        d_x_d_distortion_center_adimensional = \
-            core.compute_auto_jacobian_from_tensors(
-                x, self.camera_intrinsics.distortion_center
-            )
-
-        d_x_d_distortion_coefficients_adimensional = \
-            core.compute_auto_jacobian_from_tensors(
-                x, self.camera_intrinsics.distortion_coefficients
+        d_x_d_focal_lengths_pix, \
+            d_x_d_principal_point_pix, \
+            d_x_d_distortion_center_adimensional, \
+            d_x_d_distortion_coefficients_adimensional = \
+            core.compute_auto_jacobian_multi_input(
+                x,
+                [
+                    self.camera_intrinsics.focal_lengths,
+                    self.camera_intrinsics.principal_point,
+                    self.camera_intrinsics.distortion_center,
+                    self.camera_intrinsics.distortion_coefficients,
+                ]
             )
 
         return \

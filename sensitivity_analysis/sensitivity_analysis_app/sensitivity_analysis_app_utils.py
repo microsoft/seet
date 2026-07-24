@@ -420,6 +420,9 @@ def _process_sample_from_config(args):
     Returns:
         tuple: per-sample derivative results
     """
+    import time
+    worker_start = time.perf_counter()
+
     sampler_param_file, sample_seed, calib_list_deg, pose_list_deg, \
         num_shape_params, num_pose_params = args
 
@@ -430,6 +433,8 @@ def _process_sample_from_config(args):
     random.seed(sample_seed)
     numpy.random.seed(sample_seed)
     torch.manual_seed(sample_seed)
+
+    print(f"[worker seed={sample_seed}] Starting...", flush=True)
 
     from seet.sampler import SceneSampler
     from sensitivity_analysis import (
@@ -522,6 +527,9 @@ def _process_sample_from_config(args):
             d_pupil_center_d_pose_and_dist_scene + \
             [d_pupil_center_d_pose_and_dist_subsystem, ]
 
+    elapsed = time.perf_counter() - worker_start
+    print(f"[worker seed={sample_seed}] Done in {elapsed:.1f}s", flush=True)
+
     return (
         d_shape_d_data_scene,
         d_shape_d_data_scene_indices,
@@ -604,12 +612,17 @@ def generate_data_for_sensitivity_analysis_parallel(
 
     # Each worker gets a unique seed to produce different random samples
     import random
+    import time
+    total_start = time.perf_counter()
     base_seed = random.randint(0, 2**31)
     worker_args = [
         (sampler_param_file, base_seed + i, calib_list_deg, pose_list_deg,
          num_shape_params, num_pose_params)
         for i in range(num_samples)
     ]
+
+    print(f"[parallel] Launching {num_samples} samples across "
+          f"{max_workers} workers...", flush=True)
 
     # Process samples in parallel
     d_shape_d_data = []
@@ -621,19 +634,34 @@ def generate_data_for_sensitivity_analysis_parallel(
     with concurrent.futures.ProcessPoolExecutor(
         max_workers=max_workers
     ) as executor:
+        print(f"[parallel] Submitting tasks to executor...", flush=True)
         futures = {
             executor.submit(_process_sample_from_config, args): idx
             for idx, args in enumerate(worker_args)
         }
+        print(f"[parallel] All {len(futures)} tasks submitted. "
+              f"Waiting for results...", flush=True)
 
         # Collect results in submission order
         results = [None] * num_samples
         completed = 0
         for future in concurrent.futures.as_completed(futures):
             idx = futures[future]
-            results[idx] = future.result()
+            try:
+                results[idx] = future.result(timeout=600)
+            except Exception as e:
+                print(f"[parallel] ERROR in sample {idx}: {e}", flush=True)
+                raise
             completed += 1
+            print(f"[parallel] Completed {completed}/{num_samples} "
+                  f"(sample {idx})", flush=True)
             yield completed  # Progress update
+
+    print(f"[parallel] All samples complete. Assembling results...",
+          flush=True)
+    total_elapsed = time.perf_counter() - total_start
+    print(f"[parallel] Total generation time: {total_elapsed:.1f}s "
+          f"({total_elapsed/60:.1f} min)", flush=True)
 
     # Assemble results in order
     for result in results:

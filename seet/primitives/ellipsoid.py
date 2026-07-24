@@ -1547,57 +1547,58 @@ class Ellipsoid(core.Node):
                         eta_at_destination
                     )
 
-            d_f_d_refraction = \
-                core.compute_auto_jacobian_from_tensors(
-                    refraction_,
-                    fresh_refraction,
-                    create_graph=create_graph  # For second derivatives
-                )
+            # Compute all needed Jacobians of the iteration function in one
+            # batched backward pass (instead of up to 5 separate calls).
+            inputs_needing_grad = [fresh_refraction]
+            input_labels = ['refraction']
+            if origin.requires_grad:
+                inputs_needing_grad.append(origin)
+                input_labels.append('origin')
+            if destination.requires_grad:
+                inputs_needing_grad.append(destination)
+                input_labels.append('destination')
+            if ellipsoid_node.shape_parameters.requires_grad:
+                inputs_needing_grad.append(ellipsoid_node.shape_parameters)
+                input_labels.append('shape')
+            if eta_at_origin.requires_grad:
+                inputs_needing_grad.append(eta_at_origin)
+                input_labels.append('eta_origin')
+            if eta_at_destination.requires_grad:
+                inputs_needing_grad.append(eta_at_destination)
+                input_labels.append('eta_dest')
+
+            all_jacobians = core.compute_auto_jacobian_multi_input(
+                refraction_, inputs_needing_grad, create_graph=create_graph
+            )
+
+            # Extract results by label
+            jac_map = dict(zip(input_labels, all_jacobians))
+            d_f_d_refraction = jac_map['refraction']
             tmp = torch.eye(3) - d_f_d_refraction
 
             if origin.requires_grad:
-                d_f_d_origin = \
-                    core.compute_auto_jacobian_from_tensors(
-                        refraction_,
-                        origin,
-                        create_graph=create_graph  # For second derivatives
-                    )
+                d_f_d_origin = jac_map['origin']
                 d_refraction_d_origin = \
                     grad_output @ torch.linalg.solve(tmp, d_f_d_origin)
             else:
                 d_refraction_d_origin = None
 
             if destination.requires_grad:
-                d_f_d_destination = \
-                    core.compute_auto_jacobian_from_tensors(
-                        refraction_,
-                        destination,
-                        create_graph=create_graph  # For second derivatives
-                    )
+                d_f_d_destination = jac_map['destination']
                 d_refraction_d_destination = \
                     grad_output @ torch.linalg.solve(tmp, d_f_d_destination)
             else:
                 d_refraction_d_destination = None
 
             if ellipsoid_node.shape_parameters.requires_grad:
-                d_f_d_shape = \
-                    core.compute_auto_jacobian_from_tensors(
-                        refraction_,
-                        ellipsoid_node.shape_parameters,
-                        create_graph=create_graph  # For second derivatives
-                    )
+                d_f_d_shape = jac_map['shape']
                 d_refraction_d_shape = grad_output @ \
                     torch.linalg.solve(tmp, d_f_d_shape)
             else:
                 d_refraction_d_shape = None
 
             if eta_at_origin.requires_grad:
-                d_f_d_eta_at_origin = \
-                    core.compute_auto_jacobian_from_tensors(
-                        refraction_,
-                        eta_at_origin,
-                        create_graph=create_graph  # For second derivatives
-                    )
+                d_f_d_eta_at_origin = jac_map['eta_origin']
                 d_refraction_d_eta_at_origin = \
                     grad_output @ \
                     torch.linalg.solve(tmp, d_f_d_eta_at_origin.view(-1, 1))
@@ -1605,12 +1606,7 @@ class Ellipsoid(core.Node):
                 d_refraction_d_eta_at_origin = None
 
             if eta_at_destination.requires_grad:
-                d_f_d_eta_at_destination = \
-                    core.compute_auto_jacobian_from_tensors(
-                        refraction_,
-                        eta_at_destination,
-                        create_graph=create_graph  # For second derivatives
-                    )
+                d_f_d_eta_at_destination = jac_map['eta_dest']
                 d_refraction_d_eta_at_destination = \
                     grad_output @ \
                     torch.linalg.solve(

@@ -457,6 +457,7 @@ def _process_sample_from_config(args):
     )
 
     # Create a sampler that generates exactly 1 sample
+    print(f"[worker seed={sample_seed}] Creating SceneSampler...", flush=True)
     scene_sampler = SceneSampler(
         num_samples=1,
         parameter_file_name=sampler_param_file,
@@ -464,7 +465,10 @@ def _process_sample_from_config(args):
     )
 
     # Generate the single sample
+    print(f"[worker seed={sample_seed}] Generating sample...", flush=True)
     et_scene = next(scene_sampler.generate_samples())
+    print(f"[worker seed={sample_seed}] Sample generated. "
+          f"Computing derivatives...", flush=True)
 
     # Process it (same logic as _process_single_sample)
     derivative_data = DataWrapper(et_scene)
@@ -621,7 +625,14 @@ def generate_data_for_sensitivity_analysis_parallel(
         )
 
     if max_workers is None:
-        max_workers = min(multiprocessing.cpu_count(), num_samples)
+        # Use physical core count for CPU-bound work (not logical/HT cores)
+        try:
+            physical_cores = len(os.sched_getaffinity(0))
+        except AttributeError:
+            # Windows: os.sched_getaffinity not available
+            # Use half of logical cores as approximation of physical cores
+            physical_cores = max(1, multiprocessing.cpu_count() // 2)
+        max_workers = min(physical_cores, num_samples)
 
     # Each worker gets a unique seed to produce different random samples
     import random

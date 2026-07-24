@@ -139,8 +139,13 @@ def generate_data_for_sensitivity_analysis(
         d_shape_d_data_indices = []
         d_pose_d_data_indices = []
         counter = 0
+        import time
+        total_start = time.perf_counter()
         device = device if device is not None else torch.device(CPU_DEVICE_NAME)
         for scene_idx, et_scene in enumerate(scene_sampler.generate_samples()):
+            sample_start = time.perf_counter()
+            print(f"[sequential] Processing sample {scene_idx}...",
+                  flush=True)
             derivative_data = DataWrapper(et_scene)
 
             d_shape_d_data_scene = []
@@ -252,6 +257,14 @@ def generate_data_for_sensitivity_analysis(
             d_pupil_center_d_pose_and_dist = \
                 d_pupil_center_d_pose_and_dist + \
                 [d_pupil_center_d_pose_and_dist_scene, ]
+
+            sample_elapsed = time.perf_counter() - sample_start
+            print(f"[sequential] Sample {scene_idx} done in "
+                  f"{sample_elapsed:.1f}s", flush=True)
+
+        total_elapsed = time.perf_counter() - total_start
+        print(f"[sequential] Total generation time: {total_elapsed:.1f}s "
+              f"({total_elapsed/60:.1f} min)", flush=True)
 
         return \
             d_shape_d_data, \

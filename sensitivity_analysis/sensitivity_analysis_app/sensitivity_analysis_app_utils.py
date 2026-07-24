@@ -370,21 +370,184 @@ def _process_single_sample(args):
     )
 
 
+def _detach_scene(et_scene):
+    """Detach all tensors in a scene graph to allow cross-process pickling.
+
+    PyTorch refuses to serialize non-leaf tensors with requires_grad=True
+    across process boundaries. This function recursively walks the object
+    graph and detaches all tensors, converting them to leaf tensors.
+    """
+    visited = set()
+
+    def _detach_obj(obj):
+        obj_id = id(obj)
+        if obj_id in visited:
+            return
+        visited.add(obj_id)
+
+        for attr_name in list(vars(obj).keys()):
+            attr = getattr(obj, attr_name)
+            if isinstance(attr, torch.Tensor):
+                if not attr.is_leaf or (attr.grad_fn is not None):
+                    setattr(obj, attr_name,
+                            attr.detach().requires_grad_(True))
+                elif attr.requires_grad:
+                    # Already a leaf with requires_grad — leave it alone
+                    pass
+            elif isinstance(attr, (list, tuple)):
+                for item in attr:
+                    if hasattr(item, '__dict__') and not isinstance(item, type):
+                        _detach_obj(item)
+            elif hasattr(attr, '__dict__') and not isinstance(attr, type):
+                _detach_obj(attr)
+
+    _detach_obj(et_scene)
+
+
+def _process_sample_from_config(args):
+    """Worker function that generates AND processes a single scene sample.
+
+    Instead of receiving a pre-built scene (which can't cross process
+    boundaries due to autograd), this worker creates its own SceneSampler,
+    generates one sample, and processes it. This avoids pickling issues
+    entirely.
+
+    Args:
+        args: tuple of (sampler_param_file, sample_seed,
+              calib_list_deg, pose_list_deg,
+              num_shape_params, num_pose_params)
+
+    Returns:
+        tuple: per-sample derivative results
+    """
+    sampler_param_file, sample_seed, calib_list_deg, pose_list_deg, \
+        num_shape_params, num_pose_params = args
+
+    import random
+    import numpy
+
+    # Set unique random seed for this worker
+    random.seed(sample_seed)
+    numpy.random.seed(sample_seed)
+    torch.manual_seed(sample_seed)
+
+    from seet.sampler import SceneSampler
+    from sensitivity_analysis import (
+        DataWrapper,
+        EyePoseCovariance,
+        EyeShapeCovariance
+    )
+
+    # Create a sampler that generates exactly 1 sample
+    scene_sampler = SceneSampler(
+        num_samples=1,
+        parameter_file_name=sampler_param_file,
+        requires_grad=True
+    )
+
+    # Generate the single sample
+    et_scene = next(scene_sampler.generate_samples())
+
+    # Process it (same logic as _process_single_sample)
+    derivative_data = DataWrapper(et_scene)
+
+    d_shape_d_data_scene = []
+    d_shape_d_data_scene_indices = []
+    d_pose_d_data_scene = []
+    d_pose_d_data_scene_indices = []
+    d_pupil_center_d_pose_and_dist_scene = []
+
+    num_subsystems = len(et_scene.device.subsystems)
+    for subsystem_idx in range(num_subsystems):
+        derivative_data.set_eye_and_subsystem(index=subsystem_idx)
+        shape_cov_calc = EyeShapeCovariance(derivative_data)
+        shape_cov_calc.set_list_of_gaze_angles(calib_list_deg)
+
+        d_optim_d_data = shape_cov_calc.compute_d_optim_d_data()
+        d_optim_d_data_indices = \
+            shape_cov_calc.compute_d_optim_d_data_indices()
+
+        d_shape_d_data_scene = \
+            d_shape_d_data_scene + \
+            [d_optim_d_data[:num_shape_params, :], ]
+
+        d_shape_d_data_scene_indices = \
+            d_shape_d_data_scene_indices + [d_optim_d_data_indices, ]
+
+        d_pose_d_data_subsystem = []
+        d_pose_d_data_subsystem_indices = []
+        d_pupil_center_d_pose_and_dist_subsystem = []
+        for pose_deg in pose_list_deg:
+            derivative_data.rotate_eye(pose_deg)
+
+            pose_cov_calc = EyePoseCovariance(derivative_data)
+
+            d_optim_d_data = pose_cov_calc.compute_d_optim_d_data()
+            d_optim_d_data_indices = \
+                pose_cov_calc.compute_d_optim_d_data_indices()
+
+            d_pose_d_data_subsystem = \
+                d_pose_d_data_subsystem + \
+                [d_optim_d_data[:num_pose_params, :], ]
+
+            d_pose_d_data_subsystem_indices = \
+                d_pose_d_data_subsystem_indices + \
+                [d_optim_d_data_indices, ]
+
+            eye = derivative_data.eye
+            n = eye.get_gaze_direction_inParent()
+            d_n_d_angles = \
+                numeric.compute_auto_jacobian_from_tensors(
+                    n, derivative_data.eye_pose_parameters.angles_deg
+                )
+
+            dist = eye.distance_from_rotation_center_to_pupil_plane
+            d_pupil_d_pose_and_dist_ = \
+                torch.hstack(
+                    (d_n_d_angles * dist, torch.eye(3), n.view(3, 1))
+                )
+
+            d_pupil_center_d_pose_and_dist_subsystem = \
+                d_pupil_center_d_pose_and_dist_subsystem + \
+                [d_pupil_d_pose_and_dist_, ]
+
+            derivative_data.unrotate_eye(pose_deg)
+
+        d_pose_d_data_scene = \
+            d_pose_d_data_scene + [d_pose_d_data_subsystem, ]
+        d_pose_d_data_scene_indices = \
+            d_pose_d_data_scene_indices + \
+            [d_pose_d_data_subsystem_indices, ]
+        d_pupil_center_d_pose_and_dist_scene = \
+            d_pupil_center_d_pose_and_dist_scene + \
+            [d_pupil_center_d_pose_and_dist_subsystem, ]
+
+    return (
+        d_shape_d_data_scene,
+        d_shape_d_data_scene_indices,
+        d_pose_d_data_scene,
+        d_pose_d_data_scene_indices,
+        d_pupil_center_d_pose_and_dist_scene
+    )
+
+
 def generate_data_for_sensitivity_analysis_parallel(
         scene_sampler,
         calib_grid=[3, 3],
         pose_grid=[5, 4],
         device=None,
-        max_workers=None
+        max_workers=None,
+        sampler_param_file=None
     ):
     """Generate data for sensitivity analysis using parallel processing.
 
-    Same as generate_data_for_sensitivity_analysis but processes scene
-    samples in parallel across multiple CPU cores. Each scene sample is
-    independent and can be processed without shared state.
+    Each worker creates its own SceneSampler with a unique random seed,
+    generates one sample, and processes it independently. This avoids
+    pickling autograd-enabled scene objects across process boundaries.
 
     Args:
         scene_sampler (SceneSampler): sampler for eye-tracking scenes.
+            Used to extract the FOV and num_samples.
 
         calib_grid (list, optional): number of horizontal and vertical grid
         points for eye-shape calibration. Defaults to [3, 3].
@@ -397,6 +560,10 @@ def generate_data_for_sensitivity_analysis_parallel(
 
         max_workers (int, optional): maximum number of parallel workers.
         Defaults to None (uses number of CPU cores).
+
+        sampler_param_file (str, optional): path to the scene sampler
+        parameter JSON file. Required for parallel execution (each worker
+        creates its own SceneSampler from this file).
 
     Returns:
         Same as generate_data_for_sensitivity_analysis.
@@ -424,18 +591,24 @@ def generate_data_for_sensitivity_analysis_parallel(
             for v in torch.linspace(-fov_deg[1], fov_deg[1], pose_grid[1])
         ]
 
-    # Pre-generate all scene samples so they can be dispatched to workers.
-    all_scenes = list(scene_sampler.generate_samples())
-    num_samples = len(all_scenes)
+    num_samples = scene_sampler.num_samples
+
+    if sampler_param_file is None:
+        raise ValueError(
+            "sampler_param_file is required for parallel execution. "
+            "Each worker needs the path to create its own SceneSampler."
+        )
 
     if max_workers is None:
         max_workers = min(multiprocessing.cpu_count(), num_samples)
 
-    # Prepare arguments for each worker
+    # Each worker gets a unique seed to produce different random samples
+    import random
+    base_seed = random.randint(0, 2**31)
     worker_args = [
-        (scene, calib_list_deg, pose_list_deg,
+        (sampler_param_file, base_seed + i, calib_list_deg, pose_list_deg,
          num_shape_params, num_pose_params)
-        for scene in all_scenes
+        for i in range(num_samples)
     ]
 
     # Process samples in parallel
@@ -449,7 +622,7 @@ def generate_data_for_sensitivity_analysis_parallel(
         max_workers=max_workers
     ) as executor:
         futures = {
-            executor.submit(_process_single_sample, args): idx
+            executor.submit(_process_sample_from_config, args): idx
             for idx, args in enumerate(worker_args)
         }
 
@@ -569,6 +742,7 @@ class SensitivityAnalysisAppUtils():
 
         generator = generate_data_for_sensitivity_analysis_parallel(
             scene_sampler=scene_sampler,
+            sampler_param_file=input_file_name,
             device=self.device,
             max_workers=max_workers
         )
